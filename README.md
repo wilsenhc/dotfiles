@@ -142,7 +142,7 @@ On Ubuntu, `install.sh` also registers these vendor repositories and installs th
 | Bruno | Bruno (amd64) |
 | TablePlus | TablePlus |
 | Ghostty | Ghostty (PPA) |
-| ArtCraft | Launcher and Craft apps (DeckCraft, GridCraft, PdfCraft, PhotoCraft, VectorCraft, WordCraft) |
+| ArtCraft | Launcher and Craft apps (Craft Anything, DeckCraft, GridCraft, PdfCraft, PhotoCraft, VectorCraft, WordCraft) |
 
 Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
 

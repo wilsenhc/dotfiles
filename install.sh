@@ -473,7 +473,7 @@ EOF
   sudo curl -fsSL https://getartcraft.com/keys/artcraft.gpg -o /etc/apt/keyrings/artcraft.gpg
   sudo chmod 644 /etc/apt/keyrings/artcraft.gpg
   sudo curl -fsSL https://getartcraft.com/apt/artcraft.sources -o /etc/apt/sources.list.d/artcraft.sources
-  third_party+=(artcraft-launcher deckcraft gridcraft pdfcraft photocraft vectorcraft wordcraft)
+  third_party+=(artcraft-launcher craft-anything deckcraft gridcraft pdfcraft photocraft vectorcraft wordcraft)
 
   # Ghostty lives in a PPA.
   if ! command -v add-apt-repository >/dev/null 2>&1; then
