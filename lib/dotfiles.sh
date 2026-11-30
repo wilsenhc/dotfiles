@@ -42,6 +42,33 @@ dotfiles_opencode_deb_sha256() {
     jq -r --arg key "opencode-desktop-linux-$arch.deb" '.metadata.files[$key].sha256 // empty' 2>/dev/null
 }
 
+# Print the latest opencode-rune release as "<tag> <deb version> <sha256> <url>".
+# The .deb is a GitHub release asset, and the tag maps to the version
+# electron-builder writes into the package (v0.0.0-dev-509 => 0.0.0~dev.509).
+dotfiles_opencode_rune_release() {
+  local arch json name tag version sha url
+  arch=$(dpkg --print-architecture 2>/dev/null) || return 1
+  case $arch in
+    amd64) arch=x64 ;;
+    arm64) ;;
+    *) return 1 ;;
+  esac
+  json=$(curl -fsSL --max-time 20 \
+    https://api.github.com/repos/anomalyco/opencode-rune/releases/latest 2>/dev/null) || return 1
+  tag=$(printf '%s' "$json" | jq -r '.tag_name // empty' 2>/dev/null)
+  [ -n "$tag" ] || return 1
+  version=${tag#v}
+  version=${version/-/\~}
+  version=${version//-/.}
+  name="OpenCode-Rune-${tag#v}-linux-$arch.deb"
+  sha=$(printf '%s' "$json" |
+    jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .digest // empty' 2>/dev/null)
+  url=$(printf '%s' "$json" |
+    jq -r --arg name "$name" '.assets[]? | select(.name == $name) | .browser_download_url // empty' 2>/dev/null)
+  [ -n "$url" ] || return 1
+  printf '%s %s %s %s\n' "$tag" "$version" "${sha#sha256:}" "$url"
+}
+
 # --- state -----------------------------------------------------------------
 
 dotfiles_state_init() {

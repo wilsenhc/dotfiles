@@ -67,6 +67,7 @@ update-dev-tools --check    # report pending updates without changing anything
 | `lerd` | `lerd update` | `lerd --version` |
 | `opencode` | `opencode upgrade` | `opencode --version` |
 | `opencode-gui` | download + `sudo -n apt-get install` the latest `.deb`, only when behind | `dpkg-query` |
+| `opencode-rune` | download + `sudo -n apt-get install` the latest GitHub-release `.deb`, only when newer | `dpkg-query` |
 | `herdr-core` | `herdr-core update` | `herdr-core --version` |
 | `herdr-cli` | `herdr update` | `herdr --version` |
 | `herdr-app` | official installer, only when behind | `herdr-app --version` |
@@ -79,8 +80,8 @@ update-dev-tools --check    # report pending updates without changing anything
 Notes:
 - `node` and `npm` need `nvm`; `impeccable` and `global-skills` need `bunx`. The latest Impeccable version comes from `bun info impeccable version`.
 - `impeccable` updates the official OpenCode install, including the `/impeccable` command; it is not part of the `global-skills` set.
-- `opencode-gui` and `gitkraken` need passwordless `sudo` for `apt-get`/`dpkg` (`sudo -n`); without it the update reports failure instead of prompting.
-- The opencode desktop app downloads roughly 250 MB, and only when a newer version exists.
+- `opencode-gui`, `opencode-rune` and `gitkraken` need passwordless `sudo` for `apt-get`/`dpkg` (`sudo -n`); without it the update reports failure instead of prompting.
+- The opencode desktop app downloads roughly 250 MB, and opencode-rune roughly 180 MB, and only when a newer version exists.
 - GitKraken reads the latest version from the download redirect's `Location` header by requesting one byte, so the version check costs no download; the .deb is fetched only when it is actually newer.
 
 ### update-dotfiles

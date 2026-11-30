@@ -540,6 +540,26 @@ if [ "$arch" = amd64 ] || [ "$arch" = arm64 ]; then
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/opencode-desktop.deb"
 fi
 
+# opencode-rune: OpenCode's Rust desktop client, distributed as a versioned
+# .deb on GitHub releases with no apt repo, so root is needed.
+if rune_release=$(dotfiles_opencode_rune_release); then
+  read -r _ rune_version rune_sha rune_url <<<"$rune_release"
+  rune_current=$(dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null || true)
+  if [ "$rune_current" = "$rune_version" ]; then
+    say "opencode-rune already at $rune_version"
+  else
+    curl -fsSL "$rune_url" -o "$tmpdir/opencode-rune.deb"
+    if [ -z "$rune_sha" ]; then
+      say "warning: opencode-rune checksum unavailable; continuing"
+    elif ! dotfiles_verify_sha256 "$tmpdir/opencode-rune.deb" "$rune_sha"; then
+      die "opencode-rune checksum mismatch"
+    fi
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/opencode-rune.deb"
+  fi
+else
+  say "warning: could not resolve the opencode-rune release; skipping"
+fi
+
 # GitKraken has no apt repo; install the current .deb like update-dev-tools does
 if [ "$arch" = amd64 ]; then
   curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o "$tmpdir/gitkraken.deb"

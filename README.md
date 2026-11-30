@@ -76,7 +76,7 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, opencode, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches), the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches), the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
 Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files keep a `.bak-<timestamp>` beside the original. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. Open a new shell afterwards, or run `source ~/.bashrc`.
 
@@ -158,6 +158,7 @@ Not everything ships through apt. `install.sh` also installs:
 | Bun | official installer |
 | lerd | official installer; provides the composer shim |
 | opencode | official installer for the CLI, plus the latest desktop `.deb` |
+| opencode-rune | latest Linux `.deb` from the `anomalyco/opencode-rune` GitHub release; `update-dev-tools` keeps it current |
 | herdr | CLI and desktop-app installers |
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |

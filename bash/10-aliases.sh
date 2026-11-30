@@ -42,6 +42,30 @@ _udt_opencode_install() {
   return "$rc"
 }
 
+# internal: install an opencode-rune .deb from "<tag> <version> <sha256> <url>"
+# after verifying the publisher's SHA-256.
+_udt_opencode_rune_install() {
+  local sha url deb rc
+  read -r _ _ sha url <<<"$1"
+  [ -n "$url" ] || return 1
+  deb=$(mktemp --suffix=.deb) || return 1
+  if ! curl -fsSL "$url" -o "$deb"; then
+    rm -f "$deb"
+    return 1
+  fi
+  if [ -z "$sha" ]; then
+    printf 'warning: opencode-rune checksum unavailable; continuing\n' >&2
+  elif ! dotfiles_verify_sha256 "$deb" "$sha"; then
+    printf 'error: opencode-rune checksum mismatch\n' >&2
+    rm -f "$deb"
+    return 1
+  fi
+  sudo -n apt-get install -y "$deb"
+  rc=$?
+  rm -f "$deb"
+  return "$rc"
+}
+
 # update-dev-tools: update every developer tool installed on this machine.
 # Usage: update-dev-tools [-v|--verbose|--check]
 # Missing tools are reported as skipped; see docs/bashrc.md.
@@ -85,6 +109,8 @@ update-dev-tools() {
     elif [ "$1" = opencode-gui ]; then
       # the desktop app is a .deb, so its version lives in dpkg
       dpkg-query -W -f='${Version}' opencode 2>/dev/null
+    elif [ "$1" = opencode-rune ]; then
+      dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null
     elif [ "$1" = gitkraken ]; then
       dpkg-query -W -f='${Version}' gitkraken 2>/dev/null
     else
@@ -97,6 +123,7 @@ update-dev-tools() {
     case $1 in
       node|npm)      command -v nvm >/dev/null 2>&1 ;;
       opencode-gui)  dpkg-query -W opencode >/dev/null 2>&1 ;;
+      opencode-rune) dpkg-query -W opencode-rune >/dev/null 2>&1 ;;
       gitkraken)     dpkg-query -W gitkraken >/dev/null 2>&1 ;;
       herdr-plugins) command -v herdr >/dev/null 2>&1 ;;
       impeccable)
@@ -113,8 +140,8 @@ update-dev-tools() {
   logdir=$(mktemp -d "${TMPDIR:-/tmp}/update-dev-tools.XXXXXX") || return 1
   local arch
   arch=$(dpkg --print-architecture 2>/dev/null) || arch=amd64
-  local tool label cmd before after rc failed=0 skip latest
-  for tool in node npm bun lerd opencode opencode-gui herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches gitkraken; do
+  local tool label cmd before after rc failed=0 skip latest release
+  for tool in node npm bun lerd opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches gitkraken; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if ! _udt_present "$tool"; then
@@ -161,6 +188,15 @@ update-dev-tools() {
         # unknown latest, not installed, or already current: leave it alone
         if [ -z "$latest" ] || [ -z "$before" ] || [ "$latest" = "$before" ]; then skip=1; fi
         cmd=(_udt_opencode_install "$latest" "$arch")
+        ;;
+      opencode-rune)
+        # Same shape as opencode-gui: a .deb from GitHub releases with no apt
+        # repo, so root is needed and it only downloads when behind.
+        release=$(dotfiles_opencode_rune_release 2>/dev/null) || release=
+        latest=$(printf '%s\n' "$release" | cut -d' ' -f2)
+        if [ -z "$latest" ] || [ -z "$before" ] ||
+           ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
+        cmd=(_udt_opencode_rune_install "$release")
         ;;
       # last, so plugins update against the herdr CLI installed just above
       herdr-plugins) cmd=(herdr plugin update --yes) ;;
