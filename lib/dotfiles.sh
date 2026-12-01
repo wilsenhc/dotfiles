@@ -22,6 +22,26 @@ dotfiles_repo_root() {
   return 1
 }
 
+# Remove global skills named in packages/skills-remove.txt that are still
+# installed. `skills` only deletes skills removed upstream when it can prompt,
+# and install.sh/update-dev-tools run it non-interactively, so they are listed.
+# Usage: dotfiles_prune_skills [repo_dir]
+dotfiles_prune_skills() {
+  local repo_dir=${1:-} list name
+  [ -n "$repo_dir" ] || repo_dir=$(dotfiles_repo_root 2>/dev/null) || return 0
+  list="$repo_dir/packages/skills-remove.txt"
+  [ -r "$list" ] || return 0
+  command -v bunx >/dev/null 2>&1 || return 0
+  while IFS= read -r name; do
+    case $name in ''|'#'*) continue ;; esac
+    if [ -d "$HOME/.agents/skills/$name" ] || [ -d "$HOME/.claude/skills/$name" ]; then
+      if env AI_AGENT=opencode bunx skills remove -g -y "$name" >/dev/null 2>&1; then
+        printf 'removed global skill: %s\n' "$name"
+      fi
+    fi
+  done <"$list"
+}
+
 dotfiles_sha256() {
   [ -f "$1" ] || return 1
   sha256sum "$1" | cut -d' ' -f1

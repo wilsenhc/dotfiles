@@ -66,6 +66,15 @@ _udt_opencode_rune_install() {
   return "$rc"
 }
 
+# internal: update global skills, then drop any listed in skills-remove.txt.
+# `skills update` skips upstream deletions when it cannot prompt.
+_udt_global_skills() {
+  local rc=0
+  env AI_AGENT=opencode bunx skills update -g -y || rc=$?
+  dotfiles_prune_skills
+  return "$rc"
+}
+
 # update-dev-tools: update every developer tool installed on this machine.
 # Usage: update-dev-tools [-v|--verbose|--check]
 # Missing tools are reported as skipped; see docs/bashrc.md.
@@ -209,7 +218,7 @@ update-dev-tools() {
       # AI_AGENT pins the target to the canonical ~/.agents/skills store, so a
       # leftover harness config dir cannot recreate per-agent links; -y so it
       # never stops on a prompt
-      global-skills) cmd=(env AI_AGENT=opencode bunx skills update -g -y) ;;
+      global-skills) cmd=(_udt_global_skills) ;;
       git-removed-branches)
         latest=$(bun info git-removed-branches version 2>/dev/null)
         [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1

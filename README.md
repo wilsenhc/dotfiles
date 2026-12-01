@@ -41,6 +41,7 @@ dotfiles/
 ├── packages/apt.txt     apt packages install.sh installs
 ├── packages/apt-remove.txt  apt packages install.sh purges
 ├── packages/skills.txt  global AI/agent skills install.sh installs
+├── packages/skills-remove.txt  global skills install.sh and update-dev-tools remove
 ├── systemd/user/        user units installed into ~/.config/systemd/user
 ├── docs/bashrc.md       what every alias, function and hook does
 ├── docs/configuration.md  Git, login environment and host-local files
@@ -125,6 +126,8 @@ See [docs/bashrc.md](docs/bashrc.md) for what each one does and the tools it dep
 
 `packages/apt-remove.txt` lists packages `install.sh` purges before installing anything. Entries are shell-style globs expanded against installed packages, so `libreoffice*` removes every installed LibreOffice component. Shared dependencies are left alone; when nothing matches, the step is skipped.
 
+`packages/skills-remove.txt` names global skills to remove when they are still installed. `skills add` and `skills update` never delete a skill removed from its source without an interactive prompt, so both `install.sh` and `update-dev-tools` prune the listed names. Add an entry when a skill is dropped from `wilsenhc/skills` or another source.
+
 ## Third-party apps
 
 On Ubuntu, `install.sh` also registers these vendor repositories and installs their packages:
@@ -165,7 +168,7 @@ Not everything ships through apt. `install.sh` also installs:
 | GitKraken | current official `.deb` (amd64) |
 | git-removed-branches | `bun install -g git-removed-branches`; run `git removed-branches` to list and `git removed-branches --prune` to delete |
 | Impeccable | `bunx impeccable install --providers=opencode -y --global`, then `bunx impeccable update -y --global` |
-| Global AI/agent skills | `bunx skills add <source> -g -s '*' -y -a opencode` for every entry in `packages/skills.txt`; `-a claude-code` is added when Claude Code is installed |
+| Global AI/agent skills | `bunx skills add <source> -g -s '*' -y -a opencode` for every entry in `packages/skills.txt`; `-a claude-code` is added when Claude Code is installed. Skills named in `packages/skills-remove.txt` are removed, here and by `update-dev-tools` |
 
 Impeccable has its own installer because it registers the `/impeccable` command as well as the skill, so it is not in `packages/skills.txt`.
 

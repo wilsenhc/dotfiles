@@ -1,0 +1,7 @@
+# Global AI/agent skills install.sh and update-dev-tools remove when present.
+# One skill name per line; '#' starts a comment.
+#
+# bun's `skills update` only deletes skills removed upstream when it can prompt,
+# and install/update run non-interactively, so a removed skill is listed here.
+new-task
+eod-slack

@@ -644,6 +644,10 @@ while IFS= read -r skill_source; do
   bunx skills add "$skill_source" -g -s '*' -y "${skill_agents[@]}"
 done < "$repo_dir/packages/skills.txt"
 
+# `skills add` never deletes a skill removed upstream, so prune the ones listed
+# in packages/skills-remove.txt. update-dev-tools prunes them too.
+dotfiles_prune_skills "$repo_dir"
+
 # Impeccable ships its own CLI: it installs the OpenCode skill and the
 # /impeccable command together. The generic skills list used to install only
 # the skill into ~/.agents, so remove that copy before the official install.
