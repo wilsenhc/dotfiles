@@ -206,8 +206,10 @@ update-dev-tools() {
         [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1
         cmd=(timeout 600 bunx impeccable@latest update -y --global)
         ;;
-      # -g keeps it to ~/.agents/skills, -y so it never stops on a prompt
-      global-skills) cmd=(bunx skills update -g -y) ;;
+      # AI_AGENT pins the target to the canonical ~/.agents/skills store, so a
+      # leftover harness config dir cannot recreate per-agent links; -y so it
+      # never stops on a prompt
+      global-skills) cmd=(env AI_AGENT=opencode bunx skills update -g -y) ;;
       git-removed-branches)
         latest=$(bun info git-removed-branches version 2>/dev/null)
         [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1
