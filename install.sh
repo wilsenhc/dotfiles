@@ -629,11 +629,19 @@ if [ -x /opt/piavpn/bin/piactl ] &&
   fi
 fi
 
-# global AI/agent skills, installed from the manifest on every run
+# Global AI/agent skills. ~/.agents/skills holds the single copy, which
+# OpenCode, Codex, Cursor and the other universal agents read directly. Add an
+# --agent entry only for an installed harness with its own global skills
+# directory. Passing --agent also keeps -y from falling back to every known
+# agent when no installed agent is detected.
 step="global skills"
+skill_agents=(-a opencode)
+if command -v claude >/dev/null 2>&1; then
+  skill_agents+=(-a claude-code)
+fi
 while IFS= read -r skill_source; do
   case $skill_source in ''|'#'*) continue ;; esac
-  bunx skills add "$skill_source" -g --all
+  bunx skills add "$skill_source" -g -s '*' -y "${skill_agents[@]}"
 done < "$repo_dir/packages/skills.txt"
 
 # Impeccable ships its own CLI: it installs the OpenCode skill and the

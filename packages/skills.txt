@@ -1,5 +1,5 @@
 # Global AI/agent skills installed by install.sh with:
-#   bunx skills add <source> -g --all
+#   bunx skills add <source> -g -s '*' -y -a opencode [-a claude-code]
 #
 # Impeccable is not here: its own CLI installs the OpenCode skill and the
 # /impeccable command, so install.sh and update-dev-tools manage it directly.

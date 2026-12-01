@@ -165,7 +165,7 @@ Not everything ships through apt. `install.sh` also installs:
 | GitKraken | current official `.deb` (amd64) |
 | git-removed-branches | `bun install -g git-removed-branches`; run `git removed-branches` to list and `git removed-branches --prune` to delete |
 | Impeccable | `bunx impeccable install --providers=opencode -y --global`, then `bunx impeccable update -y --global` |
-| Global AI/agent skills | `bunx skills add <source> -g --all` for every entry in `packages/skills.txt` |
+| Global AI/agent skills | `bunx skills add <source> -g -s '*' -y -a opencode` for every entry in `packages/skills.txt`; `-a claude-code` is added when Claude Code is installed |
 
 Impeccable has its own installer because it registers the `/impeccable` command as well as the skill, so it is not in `packages/skills.txt`.
 
