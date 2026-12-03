@@ -80,7 +80,7 @@ update-dev-tools --check    # report pending updates without changing anything
 Notes:
 - `node` and `npm` need `nvm`; `impeccable` and `global-skills` need `bunx`. The latest Impeccable version comes from `bun info impeccable version`.
 - `impeccable` updates the official OpenCode install, including the `/impeccable` command; it is not part of the `global-skills` set.
-- `opencode-gui`, `opencode-rune` and `gitkraken` need passwordless `sudo` for `apt-get`/`dpkg` (`sudo -n`); without it the update reports failure instead of prompting.
+- `opencode-gui`, `opencode-rune` and `gitkraken` install with `sudo`; when one of them is actually behind, the run authenticates once up front (`sudo -v`) so the prompt is not swallowed by the per-tool log, then installs with `sudo -n`. A run that already authenticated (for example `update-apt-all` in `update-all`) is not asked again; a refused or timed-out password reports failure for the row instead of hanging.
 - The opencode desktop app downloads roughly 250 MB, and opencode-rune roughly 180 MB, and only when a newer version exists.
 - GitKraken reads the latest version from the download redirect's `Location` header by requesting one byte, so the version check costs no download; the .deb is fetched only when it is actually newer.
 

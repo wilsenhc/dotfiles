@@ -150,6 +150,9 @@ update-dev-tools() {
   local arch
   arch=$(dpkg --print-architecture 2>/dev/null) || arch=amd64
   local tool label cmd before after rc failed=0 skip latest release
+  # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
+  # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
+  local needs_root sudo_auth=0
   for tool in node npm bun lerd opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches gitkraken; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
@@ -163,6 +166,7 @@ update-dev-tools() {
 
     before=$(_udt_ver "$tool")
     skip=0
+    needs_root=0
     latest=
     case $tool in
       node)       cmd=(nvm install --lts) ;;
@@ -197,6 +201,7 @@ update-dev-tools() {
         # unknown latest, not installed, or already current: leave it alone
         if [ -z "$latest" ] || [ -z "$before" ] || [ "$latest" = "$before" ]; then skip=1; fi
         cmd=(_udt_opencode_install "$latest" "$arch")
+        needs_root=1
         ;;
       opencode-rune)
         # Same shape as opencode-gui: a .deb from GitHub releases with no apt
@@ -206,6 +211,7 @@ update-dev-tools() {
         if [ -z "$latest" ] || [ -z "$before" ] ||
            ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
         cmd=(_udt_opencode_rune_install "$release")
+        needs_root=1
         ;;
       # last, so plugins update against the herdr CLI installed just above
       herdr-plugins) cmd=(herdr plugin update --yes) ;;
@@ -236,6 +242,7 @@ update-dev-tools() {
         if [ -z "$latest" ] || [ -z "$before" ] ||
            ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
         cmd=(bash -o pipefail -c 'curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o /tmp/gitkraken-amd64.deb && sudo -n dpkg -i /tmp/gitkraken-amd64.deb && rm -f /tmp/gitkraken-amd64.deb')
+        needs_root=1
         ;;
     esac
 
@@ -252,6 +259,18 @@ update-dev-tools() {
 
     if [ "$verbose" = 1 ]; then
       printf '\n%s==> %s%s\n' "$dim" "$label" "$rst"
+    fi
+    # A .deb tool runs sudo -n inside a redirected log, so its prompt would be
+    # invisible. Ask once here, where the prompt reaches the terminal.
+    if [ "$skip" = 0 ] && [ "$needs_root" = 1 ]; then
+      if [ "$sudo_auth" = 0 ]; then
+        if sudo -v; then sudo_auth=1; else sudo_auth=-1; fi
+      fi
+      if [ "$sudo_auth" = -1 ]; then
+        printf '%-32s %sx failed (sudo authentication)%s\n' "$label" "$red" "$rst"
+        failed=1
+        continue
+      fi
     fi
     if [ "$skip" = 1 ]; then
       rc=0
