@@ -1,0 +1,3 @@
+# Herdr plugins installed by install.sh. One per line as owner/repo[/subdir];
+# comments and blank lines ignored.
+qu8n/herdr-automatic-rename
