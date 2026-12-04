@@ -570,6 +570,29 @@ rm -rf "$tmpdir"
 curl -fsSL https://herdr.dev/install.sh | sh
 curl -fsSL https://releases.herdr.dev/app/install.sh | sh
 
+# herdr plugins: the CLI installs from GitHub, so a rerun is skipped for an
+# entry already present in `herdr plugin list`. A failed plugin is reported and
+# does not stop the rest of the install.
+step="herdr plugins"
+if command -v herdr >/dev/null 2>&1; then
+  mapfile -t herdr_plugins < <(grep -vE '^[[:space:]]*(#|$)' "$repo_dir/packages/herdr-plugins.txt" || true)
+  herdr_installed=$(herdr plugin list --json 2>/dev/null || true)
+  for herdr_plugin in "${herdr_plugins[@]}"; do
+    if printf '%s' "$herdr_installed" |
+      jq -e --arg repo "$herdr_plugin" \
+        '.result.plugins[]? | select(.source.kind == "github" and (.source.owner + "/" + .source.repo) == $repo)' \
+        >/dev/null 2>&1; then
+      say "herdr plugin $herdr_plugin already installed"
+    elif herdr plugin install "$herdr_plugin" --yes; then
+      say "herdr plugin $herdr_plugin installed"
+    else
+      say "warning: herdr plugin $herdr_plugin failed to install; continuing"
+    fi
+  done
+else
+  say "warning: herdr CLI not found; skipping plugins"
+fi
+
 # WinBox: a zip from MikroTik, no package manager. The fragment owns the
 # download helpers so this install and update-user-tools share one code path.
 step=WinBox

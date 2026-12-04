@@ -191,7 +191,7 @@ Defines `xone-pair`, which opens the Xbox Wireless Adapter's 60-second pairing w
 
 ## 90-herdr-hook.sh
 
-Sources `shell/hook.bash` from the `herdr-automatic-rename` plugin when it is installed (under `~/.config/herdr/plugins/github/`), giving live tab names. A no-op when the plugin is absent.
+Sources `shell/hook.bash` from the `herdr-automatic-rename` plugin when it is installed (under `~/.config/herdr/plugins/github-installations/`, with the older `~/.config/herdr/plugins/github/` layout also supported), giving live tab names. `install.sh` installs the plugin from `packages/herdr-plugins.txt`; the hook is a no-op when the plugin is absent.
 
 ## ~/.bash_aliases
 

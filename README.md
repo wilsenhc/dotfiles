@@ -40,6 +40,7 @@ dotfiles/
 ├── profile/             login fragments, linked to ~/.profile.d
 ├── packages/apt.txt     apt packages install.sh installs
 ├── packages/apt-remove.txt  apt packages install.sh purges
+├── packages/herdr-plugins.txt  herdr plugins install.sh installs
 ├── packages/skills.txt  global AI/agent skills install.sh installs
 ├── packages/skills-remove.txt  global skills install.sh and update-dev-tools remove
 ├── systemd/user/        user units installed into ~/.config/systemd/user
@@ -77,7 +78,7 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches), the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches), every herdr plugin in `packages/herdr-plugins.txt`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
 Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files keep a `.bak-<timestamp>` beside the original. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. Open a new shell afterwards, or run `source ~/.bashrc`.
 
@@ -163,6 +164,7 @@ Not everything ships through apt. `install.sh` also installs:
 | opencode | official installer for the CLI, plus the latest desktop `.deb` |
 | opencode-rune | latest Linux `.deb` from the `anomalyco/opencode-rune` GitHub release; `update-dev-tools` keeps it current |
 | herdr | CLI and desktop-app installers |
+| herdr plugins | `herdr plugin install` for every entry in `packages/herdr-plugins.txt`; already-installed entries are skipped |
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |
 | GitKraken | current official `.deb` (amd64) |
