@@ -150,7 +150,7 @@ On Ubuntu, `install.sh` also registers these vendor repositories and installs th
 
 Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
 
-Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox and PIA VPN.
+Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy and PIA VPN.
 
 ## Developer and user tools
 
@@ -167,6 +167,7 @@ Not everything ships through apt. `install.sh` also installs:
 | herdr plugins | `herdr plugin install` for every entry in `packages/herdr-plugins.txt`; already-installed entries are skipped |
 | herdr config | sets `[ui] prompt_new_tab_name = false` in `~/.config/herdr/config.toml` (or `$HERDR_CONFIG_PATH`), so the automatic-rename plugin names new tabs instead of herdr asking for a name; other keys and comments are preserved |
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
+| Ventoy | latest SourceForge `ventoy-*-linux.tar.gz` into `~/Applications/Ventoy`, plus a menu entry for its GUI; `update-user-tools` installs it when missing and keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |
 | GitKraken | current official `.deb` (amd64) |
 | git-removed-branches | `bun install -g git-removed-branches`; run `git removed-branches` to list and `git removed-branches --prune` to delete |

@@ -548,6 +548,159 @@ _uut_winbox_install_latest() {
   return "$rc"
 }
 
+# internal: the GUI binary for this architecture, e.g. VentoyGUI.x86_64.
+_uut_ventoy_gui() {
+  case $(dpkg --print-architecture 2>/dev/null) in
+    amd64) printf 'VentoyGUI.x86_64\n' ;;
+    i386) printf 'VentoyGUI.i386\n' ;;
+    arm64) printf 'VentoyGUI.aarch64\n' ;;
+    mips64el) printf 'VentoyGUI.mips64el\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+# internal: installed Ventoy detected by its architecture-specific GUI.
+_uut_ventoy_installed() {
+  local dir=$1 gui
+  gui=$(_uut_ventoy_gui) || return 1
+  [ -x "$dir/$gui" ]
+}
+
+# internal: latest Ventoy release from the SourceForge feed, as
+# "<version> <url>". The feed lists the Linux tarball next to the other
+# release files, so it identifies both without guessing a file name.
+_uut_ventoy_release() {
+  local rss path version
+  rss=$(curl -fsSL --max-time 20 'https://sourceforge.net/projects/ventoy/rss?path=/' 2>/dev/null) || {
+    printf 'ventoy: could not reach the SourceForge release feed\n' >&2
+    return 1
+  }
+  path=$(printf '%s' "$rss" |
+    grep -oE '/v[0-9][0-9.]*/ventoy-[0-9][0-9.]*-linux\.tar\.gz' | head -n1)
+  if [ -z "$path" ]; then
+    printf 'ventoy: release feed lists no Linux archive\n' >&2
+    return 1
+  fi
+  version=${path#/v}
+  version=${version%%/*}
+  printf '%s https://sourceforge.net/projects/ventoy/files%s/download\n' "$version" "$path"
+}
+
+# internal: verify the Ventoy tarball against the release's sha256.txt.
+# Returns 0 verified, 1 mismatch, 2 checksum unavailable.
+_uut_ventoy_verify() {
+  local version=$1 file=$2 expected actual
+  expected=$(curl -fsSL --max-time 20 \
+    "https://sourceforge.net/projects/ventoy/files/v${version}/sha256.txt/download" 2>/dev/null |
+    tr -d '\r' | awk -v f="ventoy-${version}-linux.tar.gz" '$2 == f || $2 == "*" f {print $1; exit}')
+  [ -n "$expected" ] || return 2
+  actual=$(dotfiles_sha256 "$file") || return 1
+  [ "$expected" = "$actual" ]
+}
+
+# internal: download, verify and unpack the Ventoy tarball.
+# Usage: _uut_ventoy_fetch <version> <url> <work dir>
+_uut_ventoy_fetch() {
+  local version=$1 url=$2 dir=$3 verify_rc=0
+  curl -fsSL --max-time 600 "$url" -o "$dir/ventoy.tar.gz" || return 1
+  _uut_ventoy_verify "$version" "$dir/ventoy.tar.gz" || verify_rc=$?
+  if [ "$verify_rc" -eq 1 ]; then
+    printf 'error: Ventoy checksum mismatch\n' >&2
+    return 1
+  fi
+  if [ "$verify_rc" -eq 2 ]; then
+    printf 'warning: Ventoy checksum unavailable; continuing\n' >&2
+  fi
+  mkdir -p "$dir/ventoy" || return 1
+  # Entries are ./ventoy-x.y.z/..., so two components are stripped.
+  tar -xzf "$dir/ventoy.tar.gz" -C "$dir/ventoy" --strip-components=2 || return 1
+  rm -f "$dir/ventoy.tar.gz"
+}
+
+# internal: (re)write Ventoy's desktop entry, in the menu and in its folder.
+# Usage: _uut_ventoy_desktop <install dir>
+_uut_ventoy_desktop() {
+  local dir=$1 gui entry="$HOME/.local/share/applications/ventoy.desktop"
+  gui=$(_uut_ventoy_gui) || return 1
+  mkdir -p "${entry%/*}" || return 1
+  {
+    printf '[Desktop Entry]\n'
+    printf 'Name=Ventoy\n'
+    printf 'GenericName=Bootable USB Creator\n'
+    printf 'Comment=Create bootable USB drives from ISO, WIM, IMG and VHD files\n'
+    printf 'Exec=%s/%s\n' "$dir" "$gui"
+    printf 'Icon=%s/WebUI/static/img/VentoyLogo.png\n' "$dir"
+    printf 'Terminal=false\n'
+    printf 'Type=Application\n'
+    printf 'Categories=Utility;\n'
+    printf 'Keywords=USB;boot;ISO;Ventoy;\n'
+    printf 'StartupNotify=true\n'
+  } > "$entry" || return 1
+  cp -f "$entry" "$dir/ventoy.desktop" || return 1
+}
+
+# internal: atomically replace Ventoy's files, keeping GUI preferences that
+# fell back to the install folder instead of ~/.config/ventoy.
+# Usage: _uut_ventoy_install <unpacked dir> <install dir>
+_uut_ventoy_install() {
+  local src=$1 dir=$2
+  local staging="$dir.new" old="$dir.old"
+  mkdir -p "${dir%/*}" || return 1
+  rm -rf "$staging" "$old" || return 1
+  mkdir -p "$staging" || return 1
+  cp -a "$src/." "$staging/" || { rm -rf "$staging"; return 1; }
+
+  if [ -f "$dir/Ventoy2Disk.ini" ]; then
+    cp -f "$dir/Ventoy2Disk.ini" "$staging/Ventoy2Disk.ini" ||
+      { rm -rf "$staging"; return 1; }
+  fi
+
+  if [ -e "$dir" ]; then
+    mv "$dir" "$old" || { rm -rf "$staging"; return 1; }
+  fi
+  if ! mv "$staging" "$dir"; then
+    if [ -e "$old" ]; then mv "$old" "$dir" || true; fi
+    return 1
+  fi
+  rm -rf "$old" || true
+  _uut_ventoy_desktop "$dir" || return 1
+}
+
+# internal: download and install one release, cleaning the work tree.
+# Usage: _uut_ventoy_update <version> <url> <install dir>
+_uut_ventoy_update() {
+  local version=$1 url=$2 dir=$3 tmp rc=1
+  tmp=$(mktemp -d) || return 1
+  if _uut_ventoy_fetch "$version" "$url" "$tmp" &&
+     _uut_ventoy_install "$tmp/ventoy" "$dir"; then
+    rc=0
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+# internal: install Ventoy when it is missing; update-user-tools installs and
+# updates it. Called by install.sh after the apt packages exist.
+_uut_ventoy_install_latest() {
+  local dir="$HOME/Applications/Ventoy"
+  local release version url current
+  if _uut_ventoy_installed "$dir"; then
+    current=$(cat "$dir/ventoy/version" 2>/dev/null) || current=
+    printf 'ventoy already installed%s\n' "${current:+ ($current)}"
+    _uut_ventoy_desktop "$dir" || true
+    return 0
+  fi
+
+  release=$(_uut_ventoy_release) || return 1
+  read -r version url <<<"$release"
+  if [ -z "$version" ] || [ -z "$url" ]; then
+    printf 'ventoy: release lookup found no version or archive URL\n' >&2
+    return 1
+  fi
+  _uut_ventoy_update "$version" "$url" "$dir" || return 1
+  printf 'ventoy installed (%s)\n' "$version"
+}
+
 # internal: current PIA release for this architecture, as "<version> <url>".
 # PIA has no apt repo: the official installer is a makeself .run, and the
 # release body carries its versioned download URL.
@@ -635,7 +788,9 @@ _uut_pia_install_latest() {
 
 # internal: report pending user-tool updates without changing anything.
 _uut_check() {
-  local zip latest current release pia_latest pia_url pia_current
+  local zip latest current release
+  local ventoy_latest ventoy_current
+  local pia_latest pia_url pia_current
 
   if [ ! -x "$HOME/Applications/WinBox/WinBox" ]; then
     printf '%-32s %s· skipped (not installed)%s\n' winbox "$dim" "$rst"
@@ -651,6 +806,24 @@ _uut_check() {
       printf '%-32s %s· up to date (%s)%s\n' winbox "$dim" "$current" "$rst"
     else
       printf '%-32s %s↑ update available (%s => %s)%s\n' winbox "$grn" "$current" "$latest" "$rst"
+    fi
+  fi
+
+  if ! _uut_ventoy_installed "$HOME/Applications/Ventoy"; then
+    printf '%-32s %s· skipped (not installed)%s\n' ventoy "$dim" "$rst"
+  else
+    ventoy_current=$(cat "$HOME/Applications/Ventoy/ventoy/version" 2>/dev/null)
+    if ! release=$(_uut_ventoy_release 2>/dev/null); then
+      printf '%-32s %s? check unavailable%s\n' ventoy "$dim" "$rst"
+    else
+      read -r ventoy_latest _ <<<"$release"
+      if [ -z "$ventoy_current" ] || [ -z "$ventoy_latest" ]; then
+        printf '%-32s %s? check unavailable%s\n' ventoy "$dim" "$rst"
+      elif ! dpkg --compare-versions "$ventoy_latest" gt "$ventoy_current"; then
+        printf '%-32s %s· up to date (%s)%s\n' ventoy "$dim" "$ventoy_current" "$rst"
+      else
+        printf '%-32s %s↑ update available (%s => %s)%s\n' ventoy "$grn" "$ventoy_current" "$ventoy_latest" "$rst"
+      fi
     fi
   fi
 
@@ -771,6 +944,50 @@ update-user-tools() {
   fi
   if [ -x "$wb_dir/WinBox" ]; then
     dotfiles_state_tool winbox "$(cat "$wb_marker" 2>/dev/null)" || true
+  fi
+
+  # --- Ventoy: SourceForge tarball, no apt repo, installs when missing ---
+  local vt_dir="$HOME/Applications/Ventoy"
+  local vt_current vt_release vt_latest vt_url
+  vt_current=$(cat "$vt_dir/ventoy/version" 2>/dev/null) || vt_current=
+  if ! vt_release=$(_uut_ventoy_release 2>"$logdir/ventoy.log"); then
+    printf '%-32s %sx failed (release lookup)%s\n' ventoy "$red" "$rst"
+    failed=1
+  else
+    read -r vt_latest vt_url <<<"$vt_release"
+    if [ -z "$vt_latest" ] || [ -z "$vt_url" ]; then
+      printf '%-32s %sx failed (version)%s\n' ventoy "$red" "$rst"
+      failed=1
+    elif ! _uut_ventoy_installed "$vt_dir"; then
+      if _uut_run ventoy _uut_ventoy_update "$vt_latest" "$vt_url" "$vt_dir"; then
+        printf '%-32s %s+ installed (%s)%s\n' ventoy "$grn" "$vt_latest" "$rst"
+      else
+        printf '%-32s %sx failed (install)%s\n' ventoy "$red" "$rst"
+        failed=1
+      fi
+    elif [ -n "$vt_current" ] && ! dpkg --compare-versions "$vt_latest" gt "$vt_current"; then
+      if _uut_ventoy_desktop "$vt_dir"; then
+        printf '%-32s %s· already latest (%s)%s\n' ventoy "$dim" "$vt_current" "$rst"
+      else
+        printf '%-32s %sx failed (desktop entry)%s\n' ventoy "$red" "$rst"
+        failed=1
+      fi
+    elif _uut_run ventoy _uut_ventoy_update "$vt_latest" "$vt_url" "$vt_dir"; then
+      local vt_after
+      vt_after=$(cat "$vt_dir/ventoy/version" 2>/dev/null) || vt_after=$vt_latest
+      if [ -n "$vt_current" ]; then
+        printf '%-32s %s↑ updated %s => %s%s\n' ventoy "$grn" "$vt_current" "$vt_after" "$rst"
+      else
+        printf '%-32s %s↑ updated => %s%s\n' ventoy "$grn" "$vt_after" "$rst"
+      fi
+    else
+      printf '%-32s %sx failed (update)%s\n' ventoy "$red" "$rst"
+      failed=1
+    fi
+  fi
+  if _uut_ventoy_installed "$vt_dir"; then
+    vt_current=$(cat "$vt_dir/ventoy/version" 2>/dev/null) || vt_current=
+    dotfiles_state_tool ventoy "$vt_current" || true
   fi
 
   # --- PIA VPN: official .run installer, no apt repo, needs root ---

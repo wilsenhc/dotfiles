@@ -632,6 +632,12 @@ if ! _uut_winbox_install_latest; then
   say "warning: WinBox install failed; update-user-tools will retry it"
 fi
 
+# Ventoy: a SourceForge tarball with the GUI and CLI, no package manager.
+step=Ventoy
+if ! _uut_ventoy_install_latest; then
+  say "warning: Ventoy install failed; update-user-tools will retry it"
+fi
+
 # PIA VPN: an official .run installer, also owned by update-user-tools.
 step="PIA VPN"
 if ! _uut_pia_install_latest; then

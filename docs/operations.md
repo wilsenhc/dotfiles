@@ -86,6 +86,7 @@ Verification is best-effort because publishers differ:
 | Impeccable, git-removed-branches | npm registry integrity verified by Bun |
 | opencode desktop | SHA-256 from the desktop manifest |
 | WinBox | SHA-256 from MikroTik's `.sha256` sidecar |
+| Ventoy | SHA-256 from the release's `sha256.txt` |
 | herdr | its official installer verifies the published SHA-256 |
 | Bun, lerd | published sums/signatures exist, but the current install path pipes the vendor script; not yet verified |
 | nvm | signed Git tag, but the installer script itself is not verified |
