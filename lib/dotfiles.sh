@@ -186,6 +186,103 @@ dotfiles_upsert_block() {
   mv "$tmp" "$file"
 }
 
+# Ensure `<table>.<key> = <value>` in a TOML file without touching the rest.
+# Creates the file and table when missing, replaces the key only when its value
+# differs, and keeps everything else (comments, other tables) intact. With
+# backup=1, back up the file first when it actually changes.
+# Usage: dotfiles_toml_ensure_bool <file> <table> <key> <true|false> [backup]
+dotfiles_toml_ensure_bool() {
+  local file=$1 table=$2 key=$3 value=$4 backup=${5:-0}
+  local tmp mode
+  case $file in
+    */*) mkdir -p "${file%/*}" || return 1 ;;
+  esac
+  [ -e "$file" ] || : >"$file"
+  tmp=$(mktemp) || return 1
+  awk -v table="$table" -v key="$key" -v value="$value" '
+    function header(s) {
+      sub(/[ \t]*#.*/, "", s)
+      gsub(/^[ \t]+|[ \t]+$/, "", s)
+      if (s ~ /^\[/) {
+        gsub(/^\[[ \t]+/, "[", s)
+        gsub(/[ \t]+\]$/, "]", s)
+      }
+      return s
+    }
+    function is_key(s) {
+      return s ~ ("^[ \t]*" key "[ \t]*=")
+    }
+    function is_false(s,   t) {
+      t = s
+      sub(/#.*/, "", t)
+      sub("^[ \t]*" key "[ \t]*=[ \t]*", "", t)
+      gsub(/[ \t]+$/, "", t)
+      return t == "false"
+    }
+    function flush(   i, last) {
+      if (!in_target) return
+      last = 0
+      for (i = 2; i <= count; i++) {
+        if (is_key(section[i])) found = 1
+        if (section[i] !~ /^[ \t]*$/) last = i
+      }
+      print section[1]
+      for (i = 2; i <= count; i++) {
+        if (is_key(section[i])) {
+          print (is_false(section[i]) ? section[i] : key " = " value)
+        } else {
+          print section[i]
+          if (i == last && !found) print key " = " value
+        }
+      }
+      if (!found && last == 0) print key " = " value
+      in_target = 0
+      count = 0
+      found = 0
+    }
+    {
+      h = header($0)
+      if (h ~ /^\[[A-Za-z0-9_.-]+\]$/) {
+        flush()
+        if (h == "[" table "]") {
+          in_target = 1
+          seen_target = 1
+          count = 1
+          section[1] = $0
+          next
+        }
+        print
+        next
+      }
+      if (in_target) {
+        count++
+        section[count] = $0
+        next
+      }
+      print
+    }
+    END {
+      flush()
+      if (!seen_target) {
+        if (NR > 0) print ""
+        print "[" table "]"
+        print key " = " value
+      }
+    }
+  ' "$file" >"$tmp" || { rm -f "$tmp"; return 1; }
+
+  if cmp -s "$tmp" "$file"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  if [ "$backup" = 1 ]; then
+    dotfiles_backup_file "$file" 1 || { rm -f "$tmp"; return 1; }
+  fi
+  mode=$(stat -c '%a' "$file" 2>/dev/null || echo 644)
+  chmod "$mode" "$tmp" 2>/dev/null || true
+  mv "$tmp" "$file"
+}
+
 # --- backups ---------------------------------------------------------------
 
 dotfiles_backup_begin() {

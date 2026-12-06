@@ -593,6 +593,36 @@ else
   say "warning: herdr CLI not found; skipping plugins"
 fi
 
+# herdr config: the automatic-rename plugin names tabs, but herdr's new-tab
+# prompt defaults on, and a name typed there counts as a manual rename, which
+# opts that tab out of automatic naming. Turn it off while leaving the rest of
+# the user's config (theme, keys, ...) untouched.
+step="herdr config"
+herdr_config="${HERDR_CONFIG_PATH:-$HOME/.config/herdr/config.toml}"
+if command -v herdr >/dev/null 2>&1; then
+  herdr_config_existed=1
+  if [ ! -e "$herdr_config" ]; then
+    herdr_config_existed=0
+    dotfiles_backup_missing "$herdr_config" 1 || true
+  fi
+  if dotfiles_toml_ensure_bool "$herdr_config" ui prompt_new_tab_name false "$herdr_config_existed"; then
+    say "herdr: new-tab name prompt disabled"
+    dotfiles_state_file "$herdr_config" "install.sh" toml-key \
+      "$(dotfiles_sha256 "$herdr_config")" "${DOTFILES_BACKUP_SET:-}" "$herdr_config_existed" 1 || true
+    if ! herdr config check >/dev/null 2>&1; then
+      say "warning: herdr config check reported a problem; run: herdr config check"
+    elif herdr server reload-config >/dev/null 2>&1; then
+      say "herdr config reloaded"
+    else
+      say "herdr config applies on the next herdr start"
+    fi
+  else
+    say "warning: could not update $herdr_config; set [ui] prompt_new_tab_name = false by hand"
+  fi
+else
+  say "warning: herdr CLI not found; skipping config"
+fi
+
 # WinBox: a zip from MikroTik, no package manager. The fragment owns the
 # download helpers so this install and update-user-tools share one code path.
 step=WinBox
