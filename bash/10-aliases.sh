@@ -552,19 +552,39 @@ _uut_winbox_install_latest() {
 # PIA has no apt repo: the official installer is a makeself .run, and the
 # release body carries its versioned download URL.
 _uut_pia_release() {
-  local arch json tag url build
+  local arch body tag url build
   arch=$(dpkg --print-architecture 2>/dev/null) || arch=amd64
   case $arch in amd64|arm64) ;; *) return 1 ;; esac
 
-  json=$(curl -fsSL --max-time 20 https://api.github.com/repos/pia-foss/desktop/releases/latest 2>/dev/null) || return 1
-  tag=$(printf '%s' "$json" |
-    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
-  if [ "$arch" = arm64 ]; then
-    url=$(printf '%s' "$json" | grep -oE 'https://[^"\\]*pia-linux-arm64-[0-9][^"\\]*\.run' | head -n1)
-  else
-    url=$(printf '%s' "$json" | grep -oE 'https://[^"\\]*pia-linux-[0-9][^"\\]*\.run' | head -n1)
+  # The API allows 60 unauthenticated calls an hour per address and answers
+  # 403 once they are spent, so fall back to the release page, which carries
+  # the same tag and installer URL without a quota.
+  body=$(curl -fsSL --max-time 20 \
+    https://api.github.com/repos/pia-foss/desktop/releases/latest 2>/dev/null) || body=
+  if [ -z "$body" ]; then
+    body=$(curl -fsSL --max-time 20 \
+      https://github.com/pia-foss/desktop/releases/latest 2>/dev/null) || {
+      printf 'pia: could not reach the GitHub API or the release page\n' >&2
+      return 1
+    }
   fi
-  [ -n "$tag" ] && [ -n "$url" ] || return 1
+
+  tag=$(printf '%s' "$body" |
+    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+  if [ -z "$tag" ]; then
+    tag=$(printf '%s' "$body" |
+      grep -oE '/pia-foss/desktop/releases/tag/[^"/]+' | head -n1)
+    tag=${tag##*/}
+  fi
+  if [ "$arch" = arm64 ]; then
+    url=$(printf '%s' "$body" | grep -oE 'https://[^"\\<> ]*pia-linux-arm64-[0-9][^"\\<> ]*\.run' | head -n1)
+  else
+    url=$(printf '%s' "$body" | grep -oE 'https://[^"\\<> ]*pia-linux-[0-9][^"\\<> ]*\.run' | head -n1)
+  fi
+  if [ -z "$tag" ] || [ -z "$url" ]; then
+    printf 'pia: release lookup found no tag or installer URL\n' >&2
+    return 1
+  fi
 
   # piactl reports tag+build, e.g. 3.8.0+08539, from pia-linux-3.8-08539.run
   build=${url##*-}
@@ -638,7 +658,7 @@ _uut_check() {
     printf '%-32s %s· skipped (not installed)%s\n' pia "$dim" "$rst"
   else
     pia_current=$(_uut_pia_version)
-    if ! release=$(_uut_pia_release); then
+    if ! release=$(_uut_pia_release 2>/dev/null); then
       printf '%-32s %s? check unavailable%s\n' pia "$dim" "$rst"
     else
       read -r pia_latest pia_url <<<"$release"
@@ -760,8 +780,8 @@ update-user-tools() {
   else
     local pia_current pia_release pia_latest pia_url pia_after
     pia_current=$(_uut_pia_version)
-    if ! pia_release=$(_uut_pia_release); then
-      printf '%-32s %sx failed (no release found)%s\n' pia "$red" "$rst"
+    if ! pia_release=$(_uut_pia_release 2>"$logdir/pia.log"); then
+      printf '%-32s %sx failed (release lookup)%s\n' pia "$red" "$rst"
       failed=1
     else
       read -r pia_latest pia_url <<<"$pia_release"
