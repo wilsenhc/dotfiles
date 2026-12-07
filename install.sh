@@ -730,8 +730,9 @@ fi
 say "Developer and user tools installed."
 
 dotfiles_state_last_run install || true
+step="post-install summary"
 say ""
-say "Done. Open a new shell or run: source ~/.bashrc"
-say "Docker: log out and back in (or run: newgrp docker) to use docker without sudo."
-say "Manual sign-in steps: docs/post-install.md"
-say "Installed state: ~/.local/state/dotfiles/state.json"
+say "Done. Installed state: ~/.local/state/dotfiles/state.json"
+if ! "$HOME/.local/bin/dotfiles" post-install; then
+  say "See docs/post-install.md for the remaining manual steps."
+fi

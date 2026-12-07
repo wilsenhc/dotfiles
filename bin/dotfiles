@@ -20,6 +20,7 @@ Usage: dotfiles <command> [options]
 
 Commands:
   doctor                 check installed tools and manual setup
+  post-install           print the remaining setup commands as one copy-paste block
   restore <timestamp>    restore a backup set (--delete-created for created files)
   backups                list backup sets
   state [--path]         show the state manifest
@@ -34,6 +35,26 @@ _colors() {
   fi
 }
 
+# Shared by doctor and post-install so the two never disagree about what is left.
+_git_identity_ok() {
+  [ -n "$(git config --global --includes user.email 2>/dev/null)" ] &&
+  [ -n "$(git config --global --includes user.name 2>/dev/null)" ]
+}
+_gh_ok() { command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; }
+_ssh_ok() {
+  find "$HOME/.ssh" -maxdepth 1 -type f -name 'id_*' ! -name '*.pub' \
+    -print -quit 2>/dev/null | grep -q .
+}
+_docker_ok() { id -nG 2>/dev/null | tr ' ' '\n' | grep -qx docker; }
+_pia_present() { [ -x /opt/piavpn/bin/piactl ]; }
+_pia_ok() { _pia_present && systemctl is-active --quiet piavpn 2>/dev/null; }
+_opencode_ok() { [ -s "$HOME/.local/share/opencode/auth.json" ]; }
+_cloud_ok() {
+  [ -n "${LARAVEL_CLOUD_TOKEN:-}" ] && return 0
+  jq -e '(.api_tokens // []) | length > 0' \
+    "$HOME/.config/cloud/config.json" >/dev/null 2>&1
+}
+
 cmd_doctor() {
   _colors
   local missing=0
@@ -41,45 +62,49 @@ cmd_doctor() {
 
   printf '\n%s==> dotfiles doctor%s\n\n' "$dim" "$rst"
 
-  if [ -n "$(git config --global --includes user.email 2>/dev/null)" ] &&
-     [ -n "$(git config --global --includes user.name 2>/dev/null)" ]; then
+  if _git_identity_ok; then
     _row "git identity" "${grn}ok${rst}"
   else
     _row "git identity" "${dim}manual (set ~/.gitconfig.local)${rst}"
   fi
 
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  if _gh_ok; then
     _row "github cli" "${grn}ok${rst}"
   else
     _row "github cli" "${dim}manual (run gh auth login)${rst}"
   fi
 
-  if find "$HOME/.ssh" -maxdepth 1 -type f -name 'id_*' ! -name '*.pub' -print -quit 2>/dev/null | grep -q .; then
+  if _ssh_ok; then
     _row "ssh keys" "${grn}ok${rst}"
   else
     _row "ssh keys" "${dim}manual (add a key under ~/.ssh)${rst}"
   fi
 
-  if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
+  if _docker_ok; then
     _row "docker group" "${grn}ok${rst}"
   else
     _row "docker group" "${dim}manual (log out and back in)${rst}"
   fi
 
-  if [ -x /opt/piavpn/bin/piactl ] &&
-     systemctl is-active --quiet piavpn 2>/dev/null; then
+  if _pia_ok; then
     _row "pia vpn" "${grn}ok ($(/opt/piavpn/bin/piactl --version 2>/dev/null))${rst}"
-  elif [ -x /opt/piavpn/bin/piactl ]; then
+  elif _pia_present; then
     _row "pia vpn" "${red}missing (piavpn service inactive)${rst}"
     missing=1
   else
     _row "pia vpn" "${dim}manual (install PIA)${rst}"
   fi
 
-  if [ -s "$HOME/.local/share/opencode/auth.json" ]; then
+  if _opencode_ok; then
     _row "opencode auth" "${grn}ok${rst}"
   else
     _row "opencode auth" "${dim}manual (sign in to opencode)${rst}"
+  fi
+
+  if _cloud_ok; then
+    _row "laravel cloud" "${grn}ok${rst}"
+  else
+    _row "laravel cloud" "${dim}manual (run cloud auth)${rst}"
   fi
 
   if [ -f "$DOTFILES_STATE_FILE" ]; then
@@ -102,6 +127,36 @@ cmd_doctor() {
     return 1
   fi
   printf '\n%severything checked is in place%s\n' "$grn" "$rst"
+}
+
+# Everything a human still has to run, as a single block. Steps already done are
+# left out, so a rerun prints a short list.
+cmd_post_install() {
+  _colors
+  local cmds=() notes=()
+  # bashrc.d is where nvm, bun, opencode and lerd put their PATH entries.
+  cmds+=("source ~/.bashrc")
+  _git_identity_ok || cmds+=(
+    'git config --global user.name "Your Name"'
+    'git config --global user.email "you@example.com"'
+  )
+  _gh_ok || cmds+=("gh auth login")
+  _opencode_ok || cmds+=("opencode auth login")
+  _cloud_ok || cmds+=("cloud auth")
+  # newgrp hands back a shell that has the docker group; keep it last so it
+  # does not swallow the commands above.
+  _docker_ok || cmds+=("newgrp docker")
+  cmds+=("dotfiles doctor")
+
+  _ssh_ok || notes+=("add an SSH key under ~/.ssh")
+  if _pia_present && ! _pia_ok; then notes+=("sign in to PIA (desktop app)"); fi
+
+  printf '\n%s==> post-install: paste this into a terminal%s\n\n' "$dim" "$rst"
+  printf '%s\n' "${cmds[@]}"
+  if [ "${#notes[@]}" -gt 0 ]; then
+    printf '\n%snot scriptable (see docs/post-install.md):%s\n' "$dim" "$rst"
+    printf '  - %s\n' "${notes[@]}"
+  fi
 }
 
 cmd_restore() {
@@ -235,6 +290,7 @@ cmd_update_check() {
 
 case "${1:-}" in
   doctor) shift; cmd_doctor "$@" ;;
+  post-install) shift; cmd_post_install "$@" ;;
   restore) shift; cmd_restore "$@" ;;
   backups) shift; cmd_backups "$@" ;;
   state) shift; cmd_state "$@" ;;

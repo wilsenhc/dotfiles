@@ -1,6 +1,19 @@
 # Post-install checklist
 
-`install.sh` leaves authentication and account-bound steps to you. Run this after the installer, then check the result with `dotfiles doctor`.
+`install.sh` leaves authentication and account-bound steps to you. It ends by printing what is still outstanding as one copy-paste block; run `dotfiles post-install` any time to print it again. Then check the result with `dotfiles doctor`.
+
+```bash
+source ~/.bashrc        # PATH for nvm, bun, opencode and lerd
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+gh auth login
+opencode auth login
+cloud auth
+newgrp docker           # or log out and back in, for docker without sudo
+dotfiles doctor
+```
+
+The block only lists steps that are still missing, so yours may differ. The sections below explain each one.
 
 ## Git
 
