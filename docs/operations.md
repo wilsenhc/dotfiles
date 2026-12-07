@@ -83,7 +83,7 @@ Verification is best-effort because publishers differ:
 | Artifact | Verification |
 | --- | --- |
 | apt packages and vendor repositories | APT `InRelease` signatures and package hashes |
-| Impeccable, git-removed-branches | npm registry integrity verified by Bun |
+| Impeccable, git-removed-branches, Laravel Cloud CLI | npm registry integrity verified by Bun |
 | opencode desktop | SHA-256 from the desktop manifest |
 | WinBox | SHA-256 from MikroTik's `.sha256` sidecar |
 | Ventoy | SHA-256 from the release's `sha256.txt` |

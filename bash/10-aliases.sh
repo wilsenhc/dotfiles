@@ -153,9 +153,10 @@ update-dev-tools() {
   # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
   # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
   local needs_root sudo_auth=0
-  for tool in node npm bun lerd opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches gitkraken; do
+  for tool in node npm bun lerd opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
+    if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
     if ! _udt_present "$tool"; then
       if [ "$verbose" = 1 ]; then
         printf '\n%s==> %s%s\n' "$dim" "$label" "$rst"
@@ -229,6 +230,11 @@ update-dev-tools() {
         latest=$(bun info git-removed-branches version 2>/dev/null)
         [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1
         cmd=(bun install -g git-removed-branches)
+        ;;
+      cloud)
+        latest=$(bun info @laravel/cloud-cli version 2>/dev/null)
+        [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1
+        cmd=(bun install -g @laravel/cloud-cli)
         ;;
       gitkraken)
         # Same shape as opencode-gui: a .deb, no apt repo, so root is needed

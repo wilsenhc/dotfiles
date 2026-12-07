@@ -42,6 +42,11 @@ SSH configuration is intentionally not managed by this repository.
 - [ ] Sign in to your providers so `~/.local/share/opencode/auth.json` is populated.
 - [ ] Run `dotfiles doctor` and confirm the OpenCode row is `ok`.
 
+## Laravel Cloud
+
+- [ ] Run `cloud auth` to sign in through the browser; the token is saved in `~/.config/cloud/config.json`.
+- [ ] In CI, use `LARAVEL_CLOUD_TOKEN` instead and skip the sign-in.
+
 ## VS Code
 
 - [ ] Sign in to Settings Sync, or install your extensions manually.

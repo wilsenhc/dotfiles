@@ -522,6 +522,11 @@ step="git-removed-branches"
 bun install -g git-removed-branches
 dotfiles_state_tool git-removed-branches "$(git-removed-branches --version 2>/dev/null)" bun || true
 
+# Laravel Cloud CLI is also a Node CLI, so Bun installs it globally too.
+step="laravel cloud cli"
+bun install -g @laravel/cloud-cli
+dotfiles_state_tool laravel-cloud-cli "$(cloud --version 2>/dev/null)" bun || true
+
 # lerd also provides the composer shim used by its containers
 curl -fsSL https://lerd.sh/install.sh | bash
 

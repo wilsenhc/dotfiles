@@ -75,6 +75,7 @@ update-dev-tools --check    # report pending updates without changing anything
 | `impeccable` | `timeout 600 bunx impeccable@latest update -y --global`, only when behind | `version:` in the installed `SKILL.md` |
 | `global-skills` | `AI_AGENT=opencode bunx skills update -g -y` (canonical store only), then removes the skills in `packages/skills-remove.txt` | hash of `~/.agents/.skill-lock.json` |
 | `git-removed-branches` | `bun install -g git-removed-branches`, only when behind | `git-removed-branches --version` |
+| `laravel-cloud-cli` | `bun install -g @laravel/cloud-cli`, only when behind | `cloud --version` |
 | `gitkraken` | download + `sudo -n dpkg -i` the latest .deb, only when newer | `dpkg-query` |
 
 Notes:
