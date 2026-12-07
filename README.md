@@ -80,7 +80,7 @@ Any clone location works; the script resolves paths from its own directory.
 10. Adds the vendor repositories below and installs their apps.
 11. Installs the non-apt developer/user tools (nvm, Bun, lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
-Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files keep a `.bak-<timestamp>` beside the original. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. Open a new shell afterwards, or run `source ~/.bashrc`.
+Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files are moved to `/var/backups/apt-sources/` as `<name>.bak-<timestamp>`, since apt warns about unknown extensions in `/etc/apt/sources.list.d/`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. Open a new shell afterwards, or run `source ~/.bashrc`.
 
 ## Updating
 

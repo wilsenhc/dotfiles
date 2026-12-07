@@ -271,14 +271,16 @@ if [ "${ID:-}" = ubuntu ]; then
   third_party=()
 
   # move any other source file that already declares the same URI aside, so
-  # apt does not warn about duplicate targets (backup keeps the old file).
+  # apt does not warn about duplicate targets. Backups go outside
+  # sources.list.d, where apt would warn about the .bak-<timestamp> extension.
   drop_source_uri() {
     local uri=$1 keep=$2 f
+    sudo install -d -m 0755 /var/backups/apt-sources
     for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
       [ -e "$f" ] || continue
       [ "$f" = "$keep" ] && continue
       if grep -qF "$uri" "$f" 2>/dev/null; then
-        sudo mv "$f" "$f.bak-$stamp"
+        sudo mv "$f" "/var/backups/apt-sources/${f##*/}.bak-$stamp"
       fi
     done
   }
