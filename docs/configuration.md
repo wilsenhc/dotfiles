@@ -64,3 +64,7 @@ These files are not tracked and are not stored in the backup manifest. Secrets, 
 - redacted: keys whose names match `env`, `apiKey`, `token`, `secret` or `password`, including `x-api-key` headers
 
 Because the snapshot has no credentials, restoring it would silently lose access tokens and service passwords. `dotfiles restore` reports it as a skipped snapshot instead. Plugin code may still reference environment variable names (for example `process.env.HERDR_PANE_ID`); only values and credential-bearing keys are excluded.
+
+## herdr
+
+`install.sh` installs `home/herdr-automatic-rename/config.sh` as `~/.config/herdr-automatic-rename/config.sh`, the settings file the `herdr-automatic-rename` plugin reads. It keeps one tab number in `[3] lazygit` form, names each tab after its program's real name (agent tabs read `claude`, `opencode`, `codex`) rather than the task or session topic, and stops directory/branch context and sidebar topics. The plugin's full option list is `config.example.sh` in its checkout under `~/.config/herdr/plugins/`; host-specific additions belong in that copied file, which the next `install.sh` run backs up as a differing target.

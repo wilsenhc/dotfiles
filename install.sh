@@ -652,6 +652,12 @@ else
   say "warning: herdr CLI not found; skipping config"
 fi
 
+# herdr automatic-rename settings: one tab number ("[3] lazygit"), agent tabs
+# named after the real program, and no sidebar topics. See the config's header.
+step="herdr rename config"
+install_tracked "$repo_dir/home/herdr-automatic-rename/config.sh" \
+  "$HOME/.config/herdr-automatic-rename/config.sh" 644
+
 # WinBox: a zip from MikroTik, no package manager. The fragment owns the
 # download helpers so this install and update-user-tools share one code path.
 step=WinBox
