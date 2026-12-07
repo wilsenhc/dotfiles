@@ -148,7 +148,7 @@ On Ubuntu, `install.sh` also registers these vendor repositories and installs th
 | Ghostty | Ghostty (PPA) |
 | ArtCraft | Launcher and Craft apps (Craft Anything, DeckCraft, GridCraft, PdfCraft, PhotoCraft, VectorCraft, WordCraft) |
 
-Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
+Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. It also enables rotation for dockerd's `json-file` logs (10 MB per file, 3 files) by writing `/etc/docker/daemon.json` when that file does not exist yet. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
 
 Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy and PIA VPN.
 

@@ -495,6 +495,28 @@ EOF
     sudo chown -R "$USER:$(id -gn)" "$HOME/.docker"
     sudo chmod -R g+rwx "$HOME/.docker"
   fi
+
+  # json-file logs grow without bound by default. An existing daemon.json is
+  # left alone, so a hand-written config keeps its own logging settings.
+  if [ ! -e /etc/docker/daemon.json ]; then
+    sudo install -d -m 0755 /etc/docker
+    sudo tee /etc/docker/daemon.json >/dev/null <<'EOF'
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  }
+}
+EOF
+    if sudo systemctl restart docker; then
+      say "Docker log rotation enabled (10m per file, 3 files)"
+    else
+      say "warning: could not restart docker; log rotation applies on its next start"
+    fi
+  else
+    say "Docker log rotation: /etc/docker/daemon.json exists, left unchanged"
+  fi
 else
   say "Skipping third-party apps: their repositories are Ubuntu-specific"
 fi
