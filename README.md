@@ -170,7 +170,7 @@ Not everything ships through apt. `install.sh` also installs:
 | herdr rename config | installs `~/.config/herdr-automatic-rename/config.sh` from `home/herdr-automatic-rename/config.sh`: one tab number in `[3] lazygit` form, agent tabs showing the program's real name (`claude`, `opencode`, `codex`), no directory/branch context, no sidebar topics |
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
 | Ventoy | latest SourceForge `ventoy-*-linux.tar.gz` into `~/Applications/Ventoy`, plus a menu entry for its GUI; `update-user-tools` installs it when missing and keeps it current |
-| XStreamingDesktop | latest GitHub release AppImage into `~/Applications/XStreaming.AppImage`, plus a menu entry with the AppImage's own icon; `update-user-tools` installs it when missing and keeps it current |
+| XStreamingDesktop | latest GitHub release AppImage into `~/Applications/XStreamingDesktop`, plus a menu entry with the AppImage's own icon; `update-user-tools` installs it when missing and keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |
 | GitKraken | current official `.deb` (amd64) |
 | git-removed-branches | `bun install -g git-removed-branches`; run `git removed-branches` to list and `git removed-branches --prune` to delete |

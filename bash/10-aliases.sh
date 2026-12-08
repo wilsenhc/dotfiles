@@ -755,6 +755,21 @@ _uut_xstreaming_fetch() {
   chmod +x "$dir/XStreaming.AppImage" || return 1
 }
 
+# internal: (re)write XStreaming's launcher script. The app logs to stdout, and
+# when a launcher hands it a closed pipe those writes fail with EPIPE and take
+# the main process down, so the wrapper parks them on /dev/null.
+# Usage: _uut_xstreaming_launcher <install dir>
+_uut_xstreaming_launcher() {
+  local dir=$1
+  mkdir -p "$dir" || return 1
+  {
+    printf '#!/bin/sh\n'
+    printf '# Written by update-user-tools; re-run it to regenerate.\n'
+    printf 'exec "$(dirname "$0")/XStreaming.AppImage" --no-sandbox "$@" >/dev/null 2>&1\n'
+  } > "$dir/xstreaming" || return 1
+  chmod 755 "$dir/xstreaming"
+}
+
 # internal: (re)write XStreaming's desktop entry.
 # Usage: _uut_xstreaming_desktop <install dir>
 _uut_xstreaming_desktop() {
@@ -764,9 +779,7 @@ _uut_xstreaming_desktop() {
     printf '[Desktop Entry]\n'
     printf 'Name=XStreaming\n'
     printf 'Comment=Xbox remote streaming client\n'
-    # --no-sandbox as the AppImage's own entry uses it: Ubuntu restricts
-    # unprivileged user namespaces, which Chromium's sandbox needs.
-    printf 'Exec=%s/XStreaming.AppImage --no-sandbox %%U\n' "$dir"
+    printf 'Exec=%s/xstreaming %%U\n' "$dir"
     printf 'Icon=%s/xstreaming.png\n' "$dir"
     printf 'Terminal=false\n'
     printf 'Type=Application\n'
@@ -789,6 +802,7 @@ _uut_xstreaming_install() {
   mv -f "$dir/XStreaming.AppImage.new" "$dir/XStreaming.AppImage" || return 1
   mv -f "$dir/xstreaming.png.new" "$dir/xstreaming.png" || return 1
   printf '%s\n' "$version" > "$marker" || return 1
+  _uut_xstreaming_launcher "$dir" || return 1
   _uut_xstreaming_desktop "$dir" || return 1
 }
 
@@ -808,13 +822,14 @@ _uut_xstreaming_update() {
 # internal: install XStreaming when it is missing; update-user-tools installs
 # and updates it. Called by install.sh after the apt packages exist.
 _uut_xstreaming_install_latest() {
-  local dir="$HOME/Applications"
-  local marker="$dir/XStreaming.version"
+  local dir="$HOME/Applications/XStreamingDesktop"
+  local marker="$dir/version"
   local release version url current
 
   if [ -x "$dir/XStreaming.AppImage" ]; then
     current=$(cat "$marker" 2>/dev/null) || current=
     printf 'xstreaming already installed%s\n' "${current:+ ($current)}"
+    _uut_xstreaming_launcher "$dir" || true
     _uut_xstreaming_desktop "$dir" || true
     return 0
   fi
@@ -956,10 +971,10 @@ _uut_check() {
     fi
   fi
 
-  if [ ! -x "$HOME/Applications/XStreaming.AppImage" ]; then
+  if [ ! -x "$HOME/Applications/XStreamingDesktop/XStreaming.AppImage" ]; then
     printf '%-32s %s· skipped (not installed)%s\n' xstreaming "$dim" "$rst"
   else
-    xs_current=$(cat "$HOME/Applications/XStreaming.version" 2>/dev/null)
+    xs_current=$(cat "$HOME/Applications/XStreamingDesktop/version" 2>/dev/null)
     if ! release=$(_uut_xstreaming_release 2>/dev/null); then
       printf '%-32s %s? check unavailable%s\n' xstreaming "$dim" "$rst"
     else
@@ -1138,8 +1153,8 @@ update-user-tools() {
   fi
 
   # --- XStreamingDesktop: AppImage from GitHub releases, no apt repo ---
-  local xs_dir="$HOME/Applications"
-  local xs_marker="$xs_dir/XStreaming.version"
+  local xs_dir="$HOME/Applications/XStreamingDesktop"
+  local xs_marker="$xs_dir/version"
   local xs_current xs_release xs_latest xs_url
   xs_current=$(cat "$xs_marker" 2>/dev/null) || xs_current=
   if ! xs_release=$(_uut_xstreaming_release 2>"$logdir/xstreaming.log"); then
@@ -1158,7 +1173,7 @@ update-user-tools() {
         failed=1
       fi
     elif [ -n "$xs_current" ] && ! dpkg --compare-versions "$xs_latest" gt "$xs_current"; then
-      if _uut_xstreaming_desktop "$xs_dir"; then
+      if _uut_xstreaming_launcher "$xs_dir" && _uut_xstreaming_desktop "$xs_dir"; then
         printf '%-32s %s· already latest (%s)%s\n' xstreaming "$dim" "$xs_current" "$rst"
       else
         printf '%-32s %sx failed (desktop entry)%s\n' xstreaming "$red" "$rst"
