@@ -552,6 +552,19 @@ dotfiles_state_tool laravel-cloud-cli "$(cloud --version 2>/dev/null)" bun || tr
 # lerd also provides the composer shim used by its containers
 curl -fsSL https://lerd.sh/install.sh | bash
 
+# Go and Rust come from lerd's bundled mise, the runtimes its Go and Rust
+# framework sites look for, so lerd installs and pins them instead of apt or
+# rustup. bash/00-env.sh puts mise's shims on PATH.
+step="lerd go and rust"
+lerd_bin=$(command -v lerd || printf '%s\n' "$HOME/.local/bin/lerd")
+for runtime in go rust; do
+  if "$lerd_bin" runtime:install "$runtime"; then
+    say "lerd: $runtime installed"
+  else
+    say "warning: could not install $runtime through lerd; run: lerd runtime:install $runtime"
+  fi
+done
+
 curl -fsSL https://opencode.ai/v2/install | bash
 
 arch=$(dpkg --print-architecture)

@@ -122,6 +122,10 @@ update-dev-tools() {
       dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null
     elif [ "$1" = gitkraken ]; then
       dpkg-query -W -f='${Version}' gitkraken 2>/dev/null
+    elif [ "$1" = go ]; then
+      go version 2>/dev/null | sed -n 's/^go version go\([0-9.]*\).*/\1/p'
+    elif [ "$1" = rust ]; then
+      cargo --version 2>/dev/null | sed -n 's/^cargo \([0-9.]*\).*/\1/p'
     else
       "$1" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1
     fi
@@ -131,6 +135,8 @@ update-dev-tools() {
   _udt_present() {
     case $1 in
       node|npm)      command -v nvm >/dev/null 2>&1 ;;
+      go)            command -v lerd >/dev/null 2>&1 && command -v go >/dev/null 2>&1 ;;
+      rust)          command -v lerd >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1 ;;
       opencode-gui)  dpkg-query -W opencode >/dev/null 2>&1 ;;
       opencode-rune) dpkg-query -W opencode-rune >/dev/null 2>&1 ;;
       gitkraken)     dpkg-query -W gitkraken >/dev/null 2>&1 ;;
@@ -153,7 +159,7 @@ update-dev-tools() {
   # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
   # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
   local needs_root sudo_auth=0
-  for tool in node npm bun lerd opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken; do
+  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
@@ -192,6 +198,8 @@ update-dev-tools() {
         cmd=(bash -o pipefail -c 'curl -fsSL https://bun.sh/install | bash')
         ;;
       lerd)       cmd=(lerd update) ;;
+      # Go and Rust are lerd's mise runtimes, so lerd keeps them current
+      go|rust)    cmd=(lerd runtime:install "$tool") ;;
       opencode)   cmd=(opencode upgrade) ;;
       opencode-gui)
         # The desktop app is a .deb from a versioned URL with no apt repo, so

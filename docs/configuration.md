@@ -39,7 +39,10 @@ The repository itself contains no name or email, and `~/.gitconfig.local` is not
 - `~/.bun/bin`
 - `~/.opencode/bin`
 - `~/.config/composer/vendor/bin`
+- `~/.local/share/mise/shims`
 - `~/.local/share/lerd/bin`
+
+The mise shims come from lerd: it installs Go and Rust with its bundled mise, so the shell needs mise's shims to find them. lerd's own shims are added after them and keep precedence.
 
 It also sets `PAGER=less` and `LESS=-R` unless already set. `EDITOR` and `BROWSER` are deliberately left to `~/.profile.local`.
 

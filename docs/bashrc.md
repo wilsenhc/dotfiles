@@ -14,7 +14,7 @@ To add one: create `bash/<number>-<name>.sh`, run `install.sh` (only needed if t
 
 Sets the shared environment for both login and interactive shells:
 
-- adds `~/.local/bin`, Bun, opencode, Composer and lerd to `PATH` when present
+- adds `~/.local/bin`, Bun, opencode, Composer, lerd's mise shims and lerd to `PATH` when present
 - sets `PAGER=less` and `LESS=-R` unless already set
 - leaves `EDITOR` and `BROWSER` to `~/.profile.local`
 
@@ -65,6 +65,8 @@ update-dev-tools --check    # report pending updates without changing anything
 | `npm` | `nvm install-latest-npm` | `npm --version` |
 | `bun` | official installer, only when behind | `bun --version` |
 | `lerd` | `lerd update` | `lerd --version` |
+| `go` | `lerd runtime:install go` (lerd's mise) | `go version` |
+| `rust` | `lerd runtime:install rust` (lerd's mise) | `cargo --version` |
 | `opencode` | `opencode upgrade` | `opencode --version` |
 | `opencode-gui` | download + `sudo -n apt-get install` the latest `.deb`, only when behind | `dpkg-query` |
 | `opencode-rune` | download + `sudo -n apt-get install` the latest GitHub-release `.deb`, only when newer | `dpkg-query` |
@@ -80,6 +82,7 @@ update-dev-tools --check    # report pending updates without changing anything
 
 Notes:
 - `node` and `npm` need `nvm`; `impeccable` and `global-skills` need `bunx`. The latest Impeccable version comes from `bun info impeccable version`.
+- `go` and `rust` need `lerd` and are skipped without it: they are lerd's runtimes, installed through its bundled mise, so the update row is `lerd runtime:install` and the version is read from the installed toolchain. There is no separate latest-version check; mise installs only when a newer release exists.
 - `impeccable` updates the official OpenCode install, including the `/impeccable` command; it is not part of the `global-skills` set.
 - `opencode-gui`, `opencode-rune` and `gitkraken` install with `sudo`; when one of them is actually behind, the run authenticates once up front (`sudo -v`) so the prompt is not swallowed by the per-tool log, then installs with `sudo -n`. A run that already authenticated (for example `update-apt-all` in `update-all`) is not asked again; a refused or timed-out password reports failure for the row instead of hanging.
 - The opencode desktop app downloads roughly 250 MB, and opencode-rune roughly 180 MB, and only when a newer version exists.

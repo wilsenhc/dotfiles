@@ -3,7 +3,7 @@
 `install.sh` leaves authentication and account-bound steps to you. It ends by printing what is still outstanding as one copy-paste block; run `dotfiles post-install` any time to print it again. Then check the result with `dotfiles doctor`.
 
 ```bash
-source ~/.bashrc        # PATH for nvm, bun, opencode and lerd
+source ~/.bashrc        # PATH for nvm, bun, opencode, lerd and its Go/Rust shims
 git config --global user.name "Your Name"
 git config --global user.email "you@example.com"
 gh auth login

@@ -12,6 +12,9 @@ _dotfiles_path_add "$HOME/.local/bin"
 [ -d "$HOME/.bun/bin" ] && _dotfiles_path_add "$HOME/.bun/bin"
 [ -d "$HOME/.opencode/bin" ] && _dotfiles_path_add "$HOME/.opencode/bin"
 [ -d "$HOME/.config/composer/vendor/bin" ] && _dotfiles_path_add "$HOME/.config/composer/vendor/bin"
+# lerd installs Go and Rust through mise, so its shims have to be on PATH for
+# the shell to see them; lerd's own shims stay ahead of these.
+[ -d "$HOME/.local/share/mise/shims" ] && _dotfiles_path_add "$HOME/.local/share/mise/shims"
 [ -d "$HOME/.local/share/lerd/bin" ] && _dotfiles_path_add "$HOME/.local/share/lerd/bin"
 
 export PAGER="${PAGER:-less}"

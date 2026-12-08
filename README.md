@@ -78,7 +78,7 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
 Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files are moved to `/var/backups/apt-sources/` as `<name>.bak-<timestamp>`, since apt warns about unknown extensions in `/etc/apt/sources.list.d/`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. It ends by printing the steps only you can run (sign-ins, the docker group) as one copy-paste block; `dotfiles post-install` prints it again at any time.
 
@@ -161,6 +161,7 @@ Not everything ships through apt. `install.sh` also installs:
 | nvm | latest release, then the latest LTS Node, default alias, and latest npm |
 | Bun | official installer |
 | lerd | official installer; provides the composer shim |
+| Go, Rust | `lerd runtime:install go` and `lerd runtime:install rust`, so lerd's bundled mise installs and pins them; `bash/00-env.sh` puts mise's shims on `PATH` |
 | opencode | official installer for the CLI, plus the latest desktop `.deb` |
 | opencode-rune | latest Linux `.deb` from the `anomalyco/opencode-rune` GitHub release; `update-dev-tools` keeps it current |
 | herdr | CLI and desktop-app installers |
