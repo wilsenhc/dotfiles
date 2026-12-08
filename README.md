@@ -178,7 +178,7 @@ Not everything ships through apt. `install.sh` also installs:
 
 Impeccable has its own installer because it registers the `/impeccable` command as well as the skill, so it is not in `packages/skills.txt`.
 
-PIA VPN publishes no apt repository. `install.sh` runs the official `.run` installer, which sets up the `/opt/piavpn` install and its systemd service; `update-user-tools` downloads and reruns a newer one over the existing install, keeping settings and account data. On machines with lerd, `install.sh` also installs the PIA DNS helper and pins the PIA API zone in lerd's dnsmasq; see [docs/pia-lerd.md](docs/pia-lerd.md).
+PIA VPN publishes no apt repository. `install.sh` runs the official `.run` installer, which sets up the `/opt/piavpn` install and its systemd service; `update-user-tools` downloads and reruns a newer one over the existing install, keeping settings and account data. On machines with lerd, `install.sh` also installs the PIA DNS helper and pins the PIA API zone in lerd's DNS config (`~/.local/share/lerd/dnsmasq/`); see [docs/pia-lerd.md](docs/pia-lerd.md).
 
 ## Unattended install
 

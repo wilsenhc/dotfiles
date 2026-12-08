@@ -681,8 +681,8 @@ fi
 
 # PIA + Lerd: PIA's resolver and lerd both want 127.0.0.1:5300, and lerd's
 # watcher overwrites the tunnel interface's DNS after connect. Install the
-# helper that re-asserts PIA's tunnel DNS, and pin the PIA zone in lerd's
-# dnsmasq so its API host is not lost to UDP DNS poisoning.
+# helper that re-asserts PIA's tunnel DNS, and pin the PIA zone in lerd's DNS
+# config so its API host is not lost to UDP DNS poisoning.
 step="PIA + Lerd DNS"
 if [ -x /opt/piavpn/bin/piactl ] &&
    { command -v lerd >/dev/null 2>&1 || [ -d "$HOME/.local/share/lerd" ]; }; then
@@ -693,10 +693,12 @@ if [ -x /opt/piavpn/bin/piactl ] &&
   pia_ips=$(curl -fsSL --max-time 8 -H 'accept: application/dns-json' \
       'https://cloudflare-dns.com/dns-query?name=api.privateinternetaccess.com&type=A' 2>/dev/null |
     grep -oE '"data":"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"' | cut -d'"' -f4 |
-    sort -u | paste -sd/ - || true)
+    sort -u || true)
   if [ -n "$pia_ips" ]; then
     pia_conf="$HOME/.local/share/lerd/dnsmasq/99-pia.conf"
-    pia_pin="address=/privateinternetaccess.com/$pia_ips"
+    # lerd's own resolver takes one address per line; dnsmasq's slash-joined
+    # form is silently ignored.
+    pia_pin=$(printf '%s\n' "$pia_ips" | sed 's#^#address=/privateinternetaccess.com/#')
     if [ "$(cat "$pia_conf" 2>/dev/null)" != "$pia_pin" ]; then
       mkdir -p "${pia_conf%/*}"
       printf '%s\n' "$pia_pin" >"$pia_conf"
