@@ -87,13 +87,14 @@ Verification is best-effort because publishers differ:
 | opencode desktop | SHA-256 from the desktop manifest |
 | WinBox | SHA-256 from MikroTik's `.sha256` sidecar |
 | Ventoy | SHA-256 from the release's `sha256.txt` |
+| XStreamingDesktop | no publisher checksum; GitHub serves the AppImage over HTTPS |
 | herdr | its official installer verifies the published SHA-256 |
 | Bun, lerd | published sums/signatures exist, but the current install path pipes the vendor script; not yet verified |
 | nvm | signed Git tag, but the installer script itself is not verified |
 | PIA VPN | no publisher checksum; the makeself archive only self-checks its MD5 |
 | GitKraken | no publisher checksum found |
 
-A checksum mismatch stops that install or update. An unavailable checksum prints a warning and continues. PIA, GitKraken and nvm are therefore HTTPS-only and documented as such.
+A checksum mismatch stops that install or update. An unavailable checksum prints a warning and continues. PIA, GitKraken, XStreamingDesktop and nvm are therefore HTTPS-only and documented as such.
 
 ## Versioning
 

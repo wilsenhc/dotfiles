@@ -78,7 +78,7 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, herdr, WinBox, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, herdr, WinBox, Ventoy, XStreamingDesktop, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
 Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files are moved to `/var/backups/apt-sources/` as `<name>.bak-<timestamp>`, since apt warns about unknown extensions in `/etc/apt/sources.list.d/`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. It ends by printing the steps only you can run (sign-ins, the docker group) as one copy-paste block; `dotfiles post-install` prints it again at any time.
 
@@ -150,7 +150,7 @@ On Ubuntu, `install.sh` also registers these vendor repositories and installs th
 
 Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. It also enables rotation for dockerd's `json-file` logs (10 MB per file, 3 files) by writing `/etc/docker/daemon.json` when that file does not exist yet. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
 
-Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy and PIA VPN.
+Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy, XStreamingDesktop and PIA VPN.
 
 ## Developer and user tools
 
@@ -170,6 +170,7 @@ Not everything ships through apt. `install.sh` also installs:
 | herdr rename config | installs `~/.config/herdr-automatic-rename/config.sh` from `home/herdr-automatic-rename/config.sh`: one tab number in `[3] lazygit` form, agent tabs showing the program's real name (`claude`, `opencode`, `codex`), no directory/branch context, no sidebar topics |
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
 | Ventoy | latest SourceForge `ventoy-*-linux.tar.gz` into `~/Applications/Ventoy`, plus a menu entry for its GUI; `update-user-tools` installs it when missing and keeps it current |
+| XStreamingDesktop | latest GitHub release AppImage into `~/Applications/XStreaming.AppImage`, plus a menu entry with the AppImage's own icon; `update-user-tools` installs it when missing and keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |
 | GitKraken | current official `.deb` (amd64) |
 | git-removed-branches | `bun install -g git-removed-branches`; run `git removed-branches` to list and `git removed-branches --prune` to delete |

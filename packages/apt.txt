@@ -24,6 +24,9 @@ ubuntu-restricted-addons
 ttf-mscorefonts-installer
 libnotify-bin
 
+# XStreamingDesktop runs from an AppImage, which needs the FUSE 2 runtime
+libfuse2t64
+
 # PIA VPN: its .run installer checks for these and would apt-get them itself
 libxkbcommon-x11-0
 libnl-3-200

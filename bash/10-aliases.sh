@@ -715,6 +715,120 @@ _uut_ventoy_install_latest() {
   printf 'ventoy installed (%s)\n' "$version"
 }
 
+# internal: latest XStreamingDesktop release, as "<version> <url>" for its
+# AppImage. The GitHub API allows 60 unauthenticated calls an hour per address,
+# so the release page is the fallback, and it carries the same tag and URL.
+_uut_xstreaming_release() {
+  local body tag url
+  body=$(curl -fsSL --max-time 20 \
+    https://api.github.com/repos/Geocld/XStreamingDesktop/releases/latest 2>/dev/null) || body=
+  if [ -z "$body" ]; then
+    body=$(curl -fsSL --max-time 20 \
+      https://github.com/Geocld/XStreamingDesktop/releases/latest 2>/dev/null) || {
+      printf 'xstreaming: could not reach the GitHub API or the release page\n' >&2
+      return 1
+    }
+  fi
+
+  tag=$(printf '%s' "$body" |
+    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+  if [ -z "$tag" ]; then
+    tag=$(printf '%s' "$body" |
+      grep -oE '/Geocld/XStreamingDesktop/releases/tag/[^"/]+' | head -n1)
+    tag=${tag##*/}
+  fi
+  url=$(printf '%s' "$body" |
+    grep -oE 'https://[^"\\<> ]*XStreaming-[0-9][^"\\<> ]*\.AppImage' | head -n1)
+  if [ -z "$tag" ] || [ -z "$url" ]; then
+    printf 'xstreaming: release lookup found no tag or AppImage URL\n' >&2
+    return 1
+  fi
+  printf '%s %s\n' "${tag#v}" "$url"
+}
+
+# internal: download the XStreaming AppImage.
+# Usage: _uut_xstreaming_fetch <url> <work dir>
+_uut_xstreaming_fetch() {
+  local url=$1 dir=$2
+  mkdir -p "$dir" || return 1
+  curl -fsSL --max-time 900 "$url" -o "$dir/XStreaming.AppImage" || return 1
+  chmod +x "$dir/XStreaming.AppImage" || return 1
+}
+
+# internal: (re)write XStreaming's desktop entry.
+# Usage: _uut_xstreaming_desktop <install dir>
+_uut_xstreaming_desktop() {
+  local dir=$1 entry="$HOME/.local/share/applications/xstreaming.desktop"
+  mkdir -p "${entry%/*}" || return 1
+  {
+    printf '[Desktop Entry]\n'
+    printf 'Name=XStreaming\n'
+    printf 'Comment=Xbox remote streaming client\n'
+    # --no-sandbox as the AppImage's own entry uses it: Ubuntu restricts
+    # unprivileged user namespaces, which Chromium's sandbox needs.
+    printf 'Exec=%s/XStreaming.AppImage --no-sandbox %%U\n' "$dir"
+    printf 'Icon=%s/xstreaming.png\n' "$dir"
+    printf 'Terminal=false\n'
+    printf 'Type=Application\n'
+    printf 'Categories=Game;\n'
+    printf 'StartupWMClass=XStreaming\n'
+  } > "$entry" || return 1
+}
+
+# internal: replace the AppImage and its icon, and rewrite the desktop entry.
+# Usage: _uut_xstreaming_install <work dir> <install dir> <version> <marker>
+_uut_xstreaming_install() {
+  local work=$1 dir=$2 version=$3 marker=$4
+  local icon="$work/squashfs-root/usr/share/icons/hicolor/256x256/apps/xstreaming.png"
+  (cd "$work" && ./XStreaming.AppImage --appimage-extract \
+    'usr/share/icons/hicolor/256x256/apps/xstreaming.png' >/dev/null 2>&1) || return 1
+  [ -f "$icon" ] || return 1
+  mkdir -p "$dir" || return 1
+  install -m 755 "$work/XStreaming.AppImage" "$dir/XStreaming.AppImage.new" || return 1
+  install -m 644 "$icon" "$dir/xstreaming.png.new" || return 1
+  mv -f "$dir/XStreaming.AppImage.new" "$dir/XStreaming.AppImage" || return 1
+  mv -f "$dir/xstreaming.png.new" "$dir/xstreaming.png" || return 1
+  printf '%s\n' "$version" > "$marker" || return 1
+  _uut_xstreaming_desktop "$dir" || return 1
+}
+
+# internal: download and install one release, cleaning the work tree.
+# Usage: _uut_xstreaming_update <version> <url> <install dir> <marker>
+_uut_xstreaming_update() {
+  local version=$1 url=$2 dir=$3 marker=$4 tmp rc=1
+  tmp=$(mktemp -d) || return 1
+  if _uut_xstreaming_fetch "$url" "$tmp" &&
+     _uut_xstreaming_install "$tmp" "$dir" "$version" "$marker"; then
+    rc=0
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+# internal: install XStreaming when it is missing; update-user-tools installs
+# and updates it. Called by install.sh after the apt packages exist.
+_uut_xstreaming_install_latest() {
+  local dir="$HOME/Applications"
+  local marker="$dir/XStreaming.version"
+  local release version url current
+
+  if [ -x "$dir/XStreaming.AppImage" ]; then
+    current=$(cat "$marker" 2>/dev/null) || current=
+    printf 'xstreaming already installed%s\n' "${current:+ ($current)}"
+    _uut_xstreaming_desktop "$dir" || true
+    return 0
+  fi
+
+  release=$(_uut_xstreaming_release) || return 1
+  read -r version url <<<"$release"
+  if [ -z "$version" ] || [ -z "$url" ]; then
+    printf 'xstreaming: release lookup found no version or AppImage URL\n' >&2
+    return 1
+  fi
+  _uut_xstreaming_update "$version" "$url" "$dir" "$marker" || return 1
+  printf 'xstreaming installed (%s)\n' "$version"
+}
+
 # internal: current PIA release for this architecture, as "<version> <url>".
 # PIA has no apt repo: the official installer is a makeself .run, and the
 # release body carries its versioned download URL.
@@ -804,6 +918,7 @@ _uut_pia_install_latest() {
 _uut_check() {
   local zip latest current release
   local ventoy_latest ventoy_current
+  local xs_latest xs_current
   local pia_latest pia_url pia_current
 
   if [ ! -x "$HOME/Applications/WinBox/WinBox" ]; then
@@ -837,6 +952,24 @@ _uut_check() {
         printf '%-32s %s· up to date (%s)%s\n' ventoy "$dim" "$ventoy_current" "$rst"
       else
         printf '%-32s %s↑ update available (%s => %s)%s\n' ventoy "$grn" "$ventoy_current" "$ventoy_latest" "$rst"
+      fi
+    fi
+  fi
+
+  if [ ! -x "$HOME/Applications/XStreaming.AppImage" ]; then
+    printf '%-32s %s· skipped (not installed)%s\n' xstreaming "$dim" "$rst"
+  else
+    xs_current=$(cat "$HOME/Applications/XStreaming.version" 2>/dev/null)
+    if ! release=$(_uut_xstreaming_release 2>/dev/null); then
+      printf '%-32s %s? check unavailable%s\n' xstreaming "$dim" "$rst"
+    else
+      read -r xs_latest _ <<<"$release"
+      if [ -z "$xs_current" ] || [ -z "$xs_latest" ]; then
+        printf '%-32s %s? check unavailable%s\n' xstreaming "$dim" "$rst"
+      elif ! dpkg --compare-versions "$xs_latest" gt "$xs_current"; then
+        printf '%-32s %s· up to date (%s)%s\n' xstreaming "$dim" "$xs_current" "$rst"
+      else
+        printf '%-32s %s↑ update available (%s => %s)%s\n' xstreaming "$grn" "$xs_current" "$xs_latest" "$rst"
       fi
     fi
   fi
@@ -1002,6 +1135,44 @@ update-user-tools() {
   if _uut_ventoy_installed "$vt_dir"; then
     vt_current=$(cat "$vt_dir/ventoy/version" 2>/dev/null) || vt_current=
     dotfiles_state_tool ventoy "$vt_current" || true
+  fi
+
+  # --- XStreamingDesktop: AppImage from GitHub releases, no apt repo ---
+  local xs_dir="$HOME/Applications"
+  local xs_marker="$xs_dir/XStreaming.version"
+  local xs_current xs_release xs_latest xs_url
+  xs_current=$(cat "$xs_marker" 2>/dev/null) || xs_current=
+  if ! xs_release=$(_uut_xstreaming_release 2>"$logdir/xstreaming.log"); then
+    printf '%-32s %sx failed (release lookup)%s\n' xstreaming "$red" "$rst"
+    failed=1
+  else
+    read -r xs_latest xs_url <<<"$xs_release"
+    if [ -z "$xs_latest" ] || [ -z "$xs_url" ]; then
+      printf '%-32s %sx failed (version)%s\n' xstreaming "$red" "$rst"
+      failed=1
+    elif [ ! -x "$xs_dir/XStreaming.AppImage" ]; then
+      if _uut_run xstreaming _uut_xstreaming_update "$xs_latest" "$xs_url" "$xs_dir" "$xs_marker"; then
+        printf '%-32s %s+ installed (%s)%s\n' xstreaming "$grn" "$xs_latest" "$rst"
+      else
+        printf '%-32s %sx failed (install)%s\n' xstreaming "$red" "$rst"
+        failed=1
+      fi
+    elif [ -n "$xs_current" ] && ! dpkg --compare-versions "$xs_latest" gt "$xs_current"; then
+      if _uut_xstreaming_desktop "$xs_dir"; then
+        printf '%-32s %s· already latest (%s)%s\n' xstreaming "$dim" "$xs_current" "$rst"
+      else
+        printf '%-32s %sx failed (desktop entry)%s\n' xstreaming "$red" "$rst"
+        failed=1
+      fi
+    elif _uut_run xstreaming _uut_xstreaming_update "$xs_latest" "$xs_url" "$xs_dir" "$xs_marker"; then
+      printf '%-32s %s↑ updated %s => %s%s\n' xstreaming "$grn" "$xs_current" "$xs_latest" "$rst"
+    else
+      printf '%-32s %sx failed (update)%s\n' xstreaming "$red" "$rst"
+      failed=1
+    fi
+  fi
+  if [ -x "$xs_dir/XStreaming.AppImage" ]; then
+    dotfiles_state_tool xstreaming "$(cat "$xs_marker" 2>/dev/null)" || true
   fi
 
   # --- PIA VPN: official .run installer, no apt repo, needs root ---

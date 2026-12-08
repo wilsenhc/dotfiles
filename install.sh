@@ -686,6 +686,12 @@ if ! _uut_ventoy_install_latest; then
   say "warning: Ventoy install failed; update-user-tools will retry it"
 fi
 
+# XStreamingDesktop: a GitHub AppImage, also owned by update-user-tools.
+step=XStreamingDesktop
+if ! _uut_xstreaming_install_latest; then
+  say "warning: XStreaming install failed; update-user-tools will retry it"
+fi
+
 # PIA VPN: an official .run installer, also owned by update-user-tools.
 step="PIA VPN"
 if ! _uut_pia_install_latest; then
