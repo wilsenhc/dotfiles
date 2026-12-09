@@ -757,7 +757,8 @@ _uut_xstreaming_fetch() {
 
 # internal: (re)write XStreaming's launcher script. The app logs to stdout, and
 # when a launcher hands it a closed pipe those writes fail with EPIPE and take
-# the main process down, so the wrapper parks them on /dev/null.
+# the main process down, so stdout goes to /dev/null. Stderr is kept in a log
+# rotated on each launch, where a crash's real error is written.
 # Usage: _uut_xstreaming_launcher <install dir>
 _uut_xstreaming_launcher() {
   local dir=$1
@@ -765,7 +766,12 @@ _uut_xstreaming_launcher() {
   {
     printf '#!/bin/sh\n'
     printf '# Written by update-user-tools; re-run it to regenerate.\n'
-    printf 'exec "$(dirname "$0")/XStreaming.AppImage" --no-sandbox "$@" >/dev/null 2>&1\n'
+    printf 'dir=$(dirname "$0")\n'
+    printf 'log="$HOME/.cache/xstreaming/xstreaming.log"\n'
+    printf 'mkdir -p "${log%%/*}"\n'
+    printf '[ -f "$log" ] && mv -f "$log" "$log.prev"\n'
+    printf '"$dir/XStreaming.AppImage" --no-sandbox "$@" >/dev/null 2>"$log"\n'
+    printf 'printf "exit %%s\\n" "$?" >>"$log"\n'
   } > "$dir/xstreaming" || return 1
   chmod 755 "$dir/xstreaming"
 }
