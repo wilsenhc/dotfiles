@@ -692,25 +692,6 @@ if ! _uut_xstreaming_install_latest; then
   say "warning: XStreaming install failed; update-user-tools will retry it"
 fi
 
-# Hermes Agent: the installer from the latest GitHub release tag, never the
-# hermes-agent.nousresearch.com one-liner (that host needs a VPN here while the
-# script it serves is the same file). A rerun updates in place. The desktop app
-# is built from the same checkout; `hermes update` rebuilds it while it exists.
-step="Hermes Agent"
-hermes_bin=$(command -v hermes || printf '%s\n' "$HOME/.local/bin/hermes")
-if [ -x "$hermes_bin" ]; then
-  "$hermes_bin" update --yes ||
-    say "warning: hermes update failed; update-dev-tools will retry it"
-elif ! _uut_hermes_install_latest; then
-  say "warning: Hermes Agent install failed; rerun install.sh"
-fi
-if [ -x "$hermes_bin" ]; then
-  if [ "${HERMES_DESKTOP:-1}" = 1 ] && ! "$hermes_bin" desktop --build-only; then
-    say "warning: desktop build failed; run: hermes desktop"
-  fi
-  dotfiles_state_tool hermes "$(_uut_hermes_version "$hermes_bin")" github || true
-fi
-
 # PIA VPN: an official .run installer, also owned by update-user-tools.
 step="PIA VPN"
 if ! _uut_pia_install_latest; then
