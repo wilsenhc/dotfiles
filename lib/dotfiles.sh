@@ -89,6 +89,41 @@ dotfiles_opencode_rune_release() {
   printf '%s %s %s %s\n' "$tag" "$version" "${sha#sha256:}" "$url"
 }
 
+# --- OpenBot ---------------------------------------------------------------
+
+# The desktop app is one AppImage; its own updater and update-user-tools both
+# replace this exact path, so the launcher and AppArmor profile stay valid.
+dotfiles_openbot_desktop_app() {
+  printf '%s\n' "$HOME/Applications/OpenBot/OpenBot.AppImage"
+}
+
+# Print an OpenBot AppImage's version from the desktop file inside it. Unlike a
+# marker file this stays correct after the app updates itself, and extracting
+# one entry is instant.
+dotfiles_openbot_version() {
+  local app=${1:-} tmp version
+  [ -n "$app" ] && [ -x "$app" ] || return 1
+  tmp=$(mktemp -d) || return 1
+  if ! ( cd "$tmp" && "$app" --appimage-extract 'openbot.desktop' >/dev/null 2>&1 ); then
+    rm -rf "$tmp"
+    return 1
+  fi
+  version=$(sed -n 's/^X-AppImage-Version=//p' "$tmp/squashfs-root/openbot.desktop" 2>/dev/null |
+    head -n 1)
+  rm -rf "$tmp"
+  [ -n "$version" ] && printf '%s\n' "$version"
+}
+
+# The server keeps the same desktop file under /opt/OpenBot/app, readable
+# without sudo.
+dotfiles_openbot_server_version() {
+  sed -n 's/^X-AppImage-Version=//p' /opt/OpenBot/app/*.desktop 2>/dev/null | head -n 1
+}
+
+dotfiles_openbot_server_installed() {
+  [ -x /usr/local/bin/openbot ] && [ -d /opt/OpenBot/app ]
+}
+
 # --- state -----------------------------------------------------------------
 
 dotfiles_state_init() {

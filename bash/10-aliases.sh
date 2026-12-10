@@ -935,12 +935,208 @@ _uut_pia_install_latest() {
   printf 'pia installed (%s)\n' "$version"
 }
 
+# internal: latest OpenBot release for this architecture, as
+# "<version> <file name> <sha512>". The manifest is the one the app's own
+# updater reads, so the lookup costs no GitHub API quota.
+_uut_openbot_release() {
+  local arch manifest name body version path sha512
+  arch=$(dpkg --print-architecture 2>/dev/null) || arch=amd64
+  case $arch in
+    amd64) manifest=latest-linux.yml name=x86_64 ;;
+    arm64) manifest=latest-linux-arm64.yml name=arm64 ;;
+    *) return 1 ;;
+  esac
+  body=$(curl -fsSL --max-time 30 \
+    "https://github.com/nightly-labs/openbot/releases/latest/download/$manifest" 2>/dev/null) || {
+    printf 'openbot: could not reach the release manifest\n' >&2
+    return 1
+  }
+  version=$(sed -n 's/^version: *//p' <<<"$body" | head -n 1)
+  path=$(sed -n 's/^path: *//p' <<<"$body" | head -n 1)
+  sha512=$(sed -n 's/^sha512: *//p' <<<"$body" | head -n 1)
+  if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+     [ "$path" != "OpenBot-$version-$name.AppImage" ] ||
+     [[ ! $sha512 =~ ^[A-Za-z0-9+/]{86}==$ ]]; then
+    printf 'openbot: release manifest is not valid\n' >&2
+    return 1
+  fi
+  printf '%s %s %s\n' "$version" "$path" "$sha512"
+}
+
+# internal: install the AppArmor profile the desktop AppImage needs on Ubuntu
+# 23.10+. It comes from the installed image, so it always matches that build.
+# sudo must already be authenticated; update-user-tools and install.sh do that.
+_uut_openbot_apparmor() {
+  local app=$1 tmp source profile=/etc/apparmor.d/openbot
+  tmp=$(mktemp -d) || return 1
+  if ! ( cd "$tmp" && "$app" --appimage-extract 'resources/linux/openbot.apparmor' >/dev/null 2>&1 ); then
+    rm -rf "$tmp"
+    return 1
+  fi
+  source=$tmp/squashfs-root/resources/linux/openbot.apparmor
+  if cmp -s "$source" "$profile"; then
+    rm -rf "$tmp"
+    return 0
+  fi
+  # The profile needs AppArmor 4. Older systems do not restrict unprivileged
+  # user namespaces, so they need no profile at all.
+  if [ ! -d /sys/kernel/security/apparmor ]; then
+    rm -rf "$tmp"
+    return 2
+  fi
+  if [ ! -e /etc/apparmor.d/abi/4.0 ] && command -v apparmor_parser >/dev/null &&
+     ! sudo -n apparmor_parser --skip-kernel-load --skip-cache "$source" >/dev/null 2>&1; then
+    rm -rf "$tmp"
+    printf 'warning: AppArmor 4 is unavailable; the OpenBot profile was not installed\n' >&2
+    return 2
+  fi
+  if sudo -n install -m 0644 "$source" "$profile" &&
+     sudo -n apparmor_parser --replace "$profile" >/dev/null 2>&1; then
+    rm -rf "$tmp"
+    printf 'openbot: AppArmor profile installed\n'
+    return 0
+  fi
+  rm -rf "$tmp"
+  printf 'warning: could not install the OpenBot AppArmor profile\n' >&2
+  return 1
+}
+
+# internal: bootstrap the Application Menu entry and openbot:// handler before
+# the app's first start. The app writes its own entry on every start, so an
+# existing entry is left alone.
+_uut_openbot_desktop_entry() {
+  local app=$1 data entry icon tmp source mimeapps
+  data=${XDG_DATA_HOME:-$HOME/.local/share}
+  entry=$data/applications/openbot.desktop
+  icon=${app%/*}/openbot.png
+
+  if [ ! -e "$entry" ]; then
+    tmp=$(mktemp -d) || return 1
+    if ! ( cd "$tmp" && "$app" --appimage-extract 'resources/icons/icon-production.png' >/dev/null 2>&1 ); then
+      rm -rf "$tmp"
+      return 1
+    fi
+    source=$tmp/squashfs-root/resources/icons/icon-production.png
+    install -D -m 0644 "$source" "$icon" || { rm -rf "$tmp"; return 1; }
+    rm -rf "$tmp"
+
+    mkdir -p "${entry%/*}" || return 1
+    {
+      printf '[Desktop Entry]\n'
+      printf 'Type=Application\n'
+      printf 'Name=OpenBot\n'
+      printf 'Comment=A local-first multi-agent desktop workspace.\n'
+      printf 'Exec="%s" %%U\n' "${app//%/%%}"
+      printf 'Icon=%s\n' "$icon"
+      printf 'Terminal=false\n'
+      printf 'StartupNotify=true\n'
+      printf 'Categories=Development;\n'
+      printf 'StartupWMClass=openbot\n'
+      printf 'MimeType=x-scheme-handler/openbot;\n'
+    } >"$entry" || return 1
+    chmod 0644 "$entry" || true
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "${entry%/*}" >/dev/null 2>&1 || true
+  fi
+  if command -v xdg-mime >/dev/null 2>&1; then
+    # xdg-mime writes mimeapps.list.new over an existing file; on a fresh home
+    # it needs one to read first, or it leaves the .new behind.
+    mimeapps=${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list
+    mkdir -p "${mimeapps%/*}" 2>/dev/null || true
+    [ -e "$mimeapps" ] || touch "$mimeapps" 2>/dev/null || true
+    xdg-mime default openbot.desktop x-scheme-handler/openbot >/dev/null 2>&1 || true
+  fi
+}
+
+# internal: download and install one desktop release, then its AppArmor
+# profile. The image is replaced atomically, so a running app keeps working.
+_uut_openbot_install() {
+  local version=$1 path=$2 sha512=$3 app tmp actual
+  app=$(dotfiles_openbot_desktop_app)
+  tmp=$(mktemp -d) || return 1
+  if ! curl -fsSL --max-time 900 \
+      "https://github.com/nightly-labs/openbot/releases/download/v$version/$path" \
+      -o "$tmp/OpenBot.AppImage"; then
+    rm -rf "$tmp"
+    return 1
+  fi
+  actual=$(openssl dgst -sha512 -binary "$tmp/OpenBot.AppImage" | openssl base64 -A)
+  if [ "$actual" != "$sha512" ]; then
+    printf 'error: openbot checksum mismatch\n' >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  mkdir -p "${app%/*}" || { rm -rf "$tmp"; return 1; }
+  if ! install -m 755 "$tmp/OpenBot.AppImage" "$app.new" ||
+     ! mv -f "$app.new" "$app"; then
+    rm -f "$app.new"
+    rm -rf "$tmp"
+    return 1
+  fi
+  rm -rf "$tmp"
+  _uut_openbot_apparmor "$app" ||
+    printf 'warning: OpenBot AppArmor profile is not up to date\n' >&2
+  return 0
+}
+
+# internal: install the desktop app when it is missing; update-user-tools keeps
+# an existing copy current. Called by install.sh.
+_uut_openbot_install_latest() {
+  local app current release version path sha512
+  app=$(dotfiles_openbot_desktop_app)
+  if [ -x "$app" ]; then
+    current=$(dotfiles_openbot_version "$app") || current=
+    printf 'openbot already installed%s\n' "${current:+ ($current)}"
+    _uut_openbot_apparmor "$app" ||
+      printf 'warning: OpenBot AppArmor profile is not up to date\n' >&2
+    _uut_openbot_desktop_entry "$app" ||
+      printf 'warning: could not write the OpenBot menu entry\n' >&2
+    return 0
+  fi
+  release=$(_uut_openbot_release) || return 1
+  read -r version path sha512 <<<"$release"
+  _uut_openbot_install "$version" "$path" "$sha512" || return 1
+  printf 'openbot installed (%s)\n' "$version"
+  _uut_openbot_desktop_entry "$app" ||
+    printf 'warning: could not write the OpenBot menu entry\n' >&2
+}
+
+# internal: install the self-hosted server with the vendor script; only
+# install.sh --with-openbot-server calls this. The vendor defaults to its own
+# `openbot` user, keeps that user and the signed-in account on a re-run, and
+# refuses an older release. update-user-tools keeps an installed server current.
+_uut_openbot_server_install_latest() {
+  local version script rc
+  if dotfiles_openbot_server_installed; then
+    version=$(dotfiles_openbot_server_version) || version=
+    printf 'openbot server already installed%s\n' "${version:+ ($version)}"
+    return 0
+  fi
+  script=$(mktemp) || return 1
+  if ! curl -fsSL --max-time 60 -o "$script" \
+      https://raw.githubusercontent.com/nightly-labs/openbot/main/scripts/install-server.sh; then
+    rm -f "$script"
+    return 1
+  fi
+  sudo bash "$script" --display-size 1280x800
+  rc=$?
+  rm -f "$script"
+  [ "$rc" = 0 ] || return "$rc"
+  version=$(dotfiles_openbot_server_version) || version=
+  printf 'openbot server installed%s\n' "${version:+ ($version)}"
+}
+
 # internal: report pending user-tool updates without changing anything.
 _uut_check() {
   local zip latest current release
   local ventoy_latest ventoy_current
   local xs_latest xs_current
   local pia_latest pia_url pia_current
+  local ob_release ob_latest ob_current
+
+  ob_release=$(_uut_openbot_release 2>/dev/null) || ob_release=
+  ob_latest=${ob_release%% *}
 
   if [ ! -x "$HOME/Applications/WinBox/WinBox" ]; then
     printf '%-32s %s· skipped (not installed)%s\n' winbox "$dim" "$rst"
@@ -1010,6 +1206,32 @@ _uut_check() {
       else
         printf '%-32s %s↑ update available (%s => %s)%s\n' pia "$grn" "$pia_current" "$pia_latest" "$rst"
       fi
+    fi
+  fi
+
+  if [ ! -x "$(dotfiles_openbot_desktop_app)" ]; then
+    printf '%-32s %s· skipped (not installed)%s\n' openbot-desktop "$dim" "$rst"
+  else
+    ob_current=$(dotfiles_openbot_version "$(dotfiles_openbot_desktop_app)")
+    if [ -z "$ob_latest" ] || [ -z "$ob_current" ]; then
+      printf '%-32s %s? check unavailable%s\n' openbot-desktop "$dim" "$rst"
+    elif ! dpkg --compare-versions "$ob_latest" gt "$ob_current"; then
+      printf '%-32s %s· up to date (%s)%s\n' openbot-desktop "$dim" "$ob_current" "$rst"
+    else
+      printf '%-32s %s↑ update available (%s => %s)%s\n' openbot-desktop "$grn" "$ob_current" "$ob_latest" "$rst"
+    fi
+  fi
+
+  if ! dotfiles_openbot_server_installed; then
+    printf '%-32s %s· skipped (not installed)%s\n' openbot-server "$dim" "$rst"
+  else
+    ob_current=$(dotfiles_openbot_server_version)
+    if [ -z "$ob_latest" ] || [ -z "$ob_current" ]; then
+      printf '%-32s %s? check unavailable%s\n' openbot-server "$dim" "$rst"
+    elif ! dpkg --compare-versions "$ob_latest" gt "$ob_current"; then
+      printf '%-32s %s· up to date (%s)%s\n' openbot-server "$dim" "$ob_current" "$rst"
+    else
+      printf '%-32s %s↑ update available (%s => %s)%s\n' openbot-server "$grn" "$ob_current" "$ob_latest" "$rst"
     fi
   fi
 }
@@ -1227,6 +1449,84 @@ update-user-tools() {
   fi
   if [ -x "$pia_ctl" ]; then
     dotfiles_state_tool pia "$(_uut_pia_version)" || true
+  fi
+
+  # --- OpenBot desktop: a GitHub AppImage, also owned by install.sh ---
+  local ob_app ob_current ob_before ob_release ob_latest ob_path ob_sha
+  ob_app=$(dotfiles_openbot_desktop_app)
+  ob_current=$(dotfiles_openbot_version "$ob_app") || ob_current=
+  if ! ob_release=$(_uut_openbot_release 2>"$logdir/openbot.log"); then
+    printf '%-32s %sx failed (release lookup)%s\n' openbot-desktop "$red" "$rst"
+    failed=1
+  else
+    read -r ob_latest ob_path ob_sha <<<"$ob_release"
+    if [ -z "$ob_latest" ] || [ -z "$ob_path" ] || [ -z "$ob_sha" ]; then
+      printf '%-32s %sx failed (version)%s\n' openbot-desktop "$red" "$rst"
+      failed=1
+    elif [ ! -x "$ob_app" ]; then
+      if ! sudo -v; then
+        printf '%-32s %sx failed (sudo authentication)%s\n' openbot-desktop "$red" "$rst"
+        failed=1
+      elif _uut_run openbot _uut_openbot_install "$ob_latest" "$ob_path" "$ob_sha"; then
+        printf '%-32s %s+ installed (%s)%s\n' openbot-desktop "$grn" "$ob_latest" "$rst"
+      else
+        printf '%-32s %sx failed (install)%s\n' openbot-desktop "$red" "$rst"
+        failed=1
+      fi
+    elif [ -n "$ob_current" ] && ! dpkg --compare-versions "$ob_latest" gt "$ob_current"; then
+      printf '%-32s %s· already latest (%s)%s\n' openbot-desktop "$dim" "$ob_current" "$rst"
+    elif ! sudo -v; then
+      printf '%-32s %sx failed (sudo authentication)%s\n' openbot-desktop "$red" "$rst"
+      failed=1
+    else
+      ob_before=$ob_current
+      if _uut_run openbot _uut_openbot_install "$ob_latest" "$ob_path" "$ob_sha"; then
+        ob_current=$(dotfiles_openbot_version "$ob_app") || ob_current=$ob_latest
+        if [ -n "$ob_before" ]; then
+          printf '%-32s %s↑ updated %s => %s%s\n' openbot-desktop "$grn" "$ob_before" "$ob_current" "$rst"
+        else
+          printf '%-32s %s↑ updated => %s%s\n' openbot-desktop "$grn" "$ob_current" "$rst"
+        fi
+      else
+        printf '%-32s %sx failed (update)%s\n' openbot-desktop "$red" "$rst"
+        failed=1
+      fi
+    fi
+  fi
+  if [ -x "$ob_app" ]; then
+    _uut_openbot_desktop_entry "$ob_app" ||
+      printf 'warning: could not write the OpenBot menu entry\n' >&2
+    dotfiles_state_tool openbot-desktop "$(dotfiles_openbot_version "$ob_app")" || true
+  fi
+
+  # --- OpenBot server: the vendor CLI owns the staged release and the restart ---
+  local ob_srv_current ob_srv_latest ob_srv_after
+  if ! dotfiles_openbot_server_installed; then
+    printf '%-32s %s· skipped (not installed)%s\n' openbot-server "$dim" "$rst"
+  else
+    ob_srv_current=$(dotfiles_openbot_server_version) || ob_srv_current=
+    read -r ob_srv_latest _ _ <<<"$ob_release"
+    if [ -z "$ob_srv_current" ] || [ -z "$ob_srv_latest" ]; then
+      printf '%-32s %s? check unavailable%s\n' openbot-server "$dim" "$rst"
+    elif ! dpkg --compare-versions "$ob_srv_latest" gt "$ob_srv_current"; then
+      printf '%-32s %s· already latest (%s)%s\n' openbot-server "$dim" "$ob_srv_current" "$rst"
+    elif ! sudo -v; then
+      printf '%-32s %sx failed (sudo authentication)%s\n' openbot-server "$red" "$rst"
+      failed=1
+    elif _uut_run openbot-server sudo -n openbot update; then
+      ob_srv_after=$(dotfiles_openbot_server_version) || ob_srv_after=$ob_srv_current
+      if [ "$ob_srv_after" = "$ob_srv_current" ]; then
+        printf '%-32s %s· already latest (%s)%s\n' openbot-server "$dim" "$ob_srv_current" "$rst"
+      else
+        printf '%-32s %s↑ updated %s => %s%s\n' openbot-server "$grn" "$ob_srv_current" "$ob_srv_after" "$rst"
+      fi
+    else
+      printf '%-32s %sx failed (update)%s\n' openbot-server "$red" "$rst"
+      failed=1
+    fi
+  fi
+  if dotfiles_openbot_server_installed; then
+    dotfiles_state_tool openbot-server "$(dotfiles_openbot_server_version)" || true
   fi
 
   dotfiles_state_last_run update-user-tools || true
