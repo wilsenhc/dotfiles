@@ -57,7 +57,7 @@ _cloud_ok() {
 
 cmd_doctor() {
   _colors
-  local missing=0
+  local missing=0 openbot_desktop_version openbot_server_version
   _row() { printf '%-32s %s\n' "$1" "$2"; }
 
   printf '\n%s==> dotfiles doctor%s\n\n' "$dim" "$rst"
@@ -107,6 +107,27 @@ cmd_doctor() {
     _row "laravel cloud" "${dim}manual (run cloud auth)${rst}"
   fi
 
+  openbot_desktop_version=$(dotfiles_openbot_version "$(dotfiles_openbot_desktop_app)") ||
+    openbot_desktop_version=
+  if [ -n "$openbot_desktop_version" ]; then
+    _row "openbot desktop" "${grn}ok ($openbot_desktop_version)${rst}"
+  else
+    _row "openbot desktop" "${red}missing (run install.sh)${rst}"
+    missing=1
+  fi
+
+  if dotfiles_openbot_server_installed; then
+    openbot_server_version=$(dotfiles_openbot_server_version) || openbot_server_version=
+    if systemctl is-active --quiet openbot.service 2>/dev/null; then
+      _row "openbot server" "${grn}ok${openbot_server_version:+ ($openbot_server_version)}${rst}"
+    else
+      _row "openbot server" "${red}missing (openbot.service inactive)${rst}"
+      missing=1
+    fi
+  else
+    _row "openbot server" "${dim}not installed (--with-openbot-server)${rst}"
+  fi
+
   if [ -f "$DOTFILES_STATE_FILE" ]; then
     _row "state manifest" "${grn}ok${rst}"
   else
@@ -143,6 +164,8 @@ cmd_post_install() {
   _gh_ok || cmds+=("gh auth login")
   _opencode_ok || cmds+=("opencode auth login")
   _cloud_ok || cmds+=("cloud auth")
+  # Prints the server status and returns when it is already signed in.
+  dotfiles_openbot_server_installed && cmds+=("sudo openbot login")
   # newgrp hands back a shell that has the docker group; keep it last so it
   # does not swallow the commands above.
   _docker_ok || cmds+=("newgrp docker")

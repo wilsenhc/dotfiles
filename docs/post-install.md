@@ -55,6 +55,16 @@ SSH configuration is intentionally not managed by this repository.
 - [ ] Sign in to your providers so `~/.local/share/opencode/auth.json` is populated.
 - [ ] Run `dotfiles doctor` and confirm the OpenCode row is `ok`.
 
+## OpenBot server
+
+The desktop app needs no terminal sign-in. A machine installed with `--with-openbot-server` also has a self-hosted server:
+
+- [ ] Run `sudo openbot login` and enter your email and the code OpenBot sends. Running it again when already signed in only prints the status.
+- [ ] Optional: `sudo openbot mobile-connect` shows a QR code for the phone app.
+- [ ] `sudo openbot status` shows the version, account, server state and memory.
+
+The server runs as the dedicated `openbot` user, keeps its data in `/var/lib/openbot`, and cannot read your home. `sudo openbot update` installs the newest release; `update-user-tools` also does it.
+
 ## Laravel Cloud
 
 - [ ] Run `cloud auth` to sign in through the browser; the token is saved in `~/.config/cloud/config.json`.

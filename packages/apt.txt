@@ -26,6 +26,8 @@ libnotify-bin
 
 # XStreamingDesktop runs from an AppImage, which needs the FUSE 2 runtime
 libfuse2t64
+# OpenBot's AppImage mounts itself with fusermount3 from FUSE 3
+fuse3
 
 # PIA VPN: its .run installer checks for these and would apt-get them itself
 libxkbcommon-x11-0

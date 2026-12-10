@@ -33,23 +33,29 @@ install_tracked() {
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--dry-run]
+Usage: install.sh [--dry-run] [--with-openbot-server]
 
 Applies this dotfiles repository to the current Ubuntu machine. Safe to re-run.
 
   -n, --dry-run  show the packages that would be purged, then exit
+      --with-openbot-server
+                 also install the self-hosted OpenBot server, which adds a
+                 dedicated `openbot` user and a boot-time service
   -h, --help     show this help
 EOF
 }
 
 dry_run=0
-case "${1:-}" in
-  -h|--help) usage; exit 0 ;;
-  -n|--dry-run) dry_run=1 ;;
-  "") ;;
-  *) die "unknown argument: $1 (try --help)" ;;
-esac
-[ "$#" -le 1 ] || die "too many arguments (try --help)"
+openbot_server=0
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    -h|--help) usage; exit 0 ;;
+    -n|--dry-run) dry_run=1 ;;
+    --with-openbot-server) openbot_server=1 ;;
+    *) die "unknown argument: $1 (try --help)" ;;
+  esac
+  shift
+done
 
 step=preflight
 trap 'printf "\ninstall.sh: %s failed (line %s). Completed steps are safe to re-run.\n" "$step" "$LINENO" >&2' ERR
@@ -690,6 +696,31 @@ fi
 step=XStreamingDesktop
 if ! _uut_xstreaming_install_latest; then
   say "warning: XStreaming install failed; update-user-tools will retry it"
+fi
+
+# OpenBot desktop: a GitHub AppImage, also owned by update-user-tools. It
+# writes its own launcher on first start; the AppArmor profile it needs on
+# Ubuntu 23.10+ is installed from the image before then.
+step="OpenBot desktop"
+sudo -v || say "warning: sudo is unavailable; the OpenBot AppArmor profile may not install"
+if ! _uut_openbot_install_latest; then
+  say "warning: OpenBot install failed; update-user-tools will retry it"
+fi
+if [ -x "$(dotfiles_openbot_desktop_app)" ]; then
+  dotfiles_state_tool openbot-desktop "$(dotfiles_openbot_version "$(dotfiles_openbot_desktop_app)")" || true
+fi
+
+# OpenBot server: opt-in, because it adds a boot-time service and about twenty
+# packages. The vendor installer keeps its `openbot` user and the signed-in
+# account across a re-run; update-user-tools keeps an installed server current.
+if [ "$openbot_server" = 1 ]; then
+  step="OpenBot server"
+  if ! _uut_openbot_server_install_latest; then
+    say "warning: OpenBot server install failed; rerun install.sh --with-openbot-server"
+  fi
+  if dotfiles_openbot_server_installed; then
+    dotfiles_state_tool openbot-server "$(dotfiles_openbot_server_version)" || true
+  fi
 fi
 
 # PIA VPN: an official .run installer, also owned by update-user-tools.

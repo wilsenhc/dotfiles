@@ -16,7 +16,7 @@ Implemented:
 - shell fragments loaded from `~/.bashrc.d`, with aliases and the update commands
 - Git config, login environment, host-local `.local` includes, and OpenCode config snapshots
 - backup sets, state manifest, `dotfiles doctor`, restore, and the daily update check
-- non-apt developer/user tools, global AI skills, and the PIA + lerd DNS helper
+- non-apt developer/user tools, OpenBot (desktop, plus a server with `--with-openbot-server`), global AI skills, and the PIA + lerd DNS helper
 - best-effort checksum verification and CI for ShellCheck and installer flags
 
 Not managed by this repository yet:
@@ -78,7 +78,9 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, herdr, WinBox, Ventoy, XStreamingDesktop, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, herdr, WinBox, Ventoy, XStreamingDesktop, OpenBot desktop, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+
+`--with-openbot-server` also installs the self-hosted OpenBot server from the vendor installer. It adds a dedicated `openbot` system user (home `/var/lib/openbot`), about twenty apt packages, and a boot-time `openbot.service` that runs headless under Xvfb. The server keeps its own data and cannot read your home, so leave the flag off on machines that should only run the desktop app. Signing in is a manual step: `sudo openbot login`.
 
 Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files are moved to `/var/backups/apt-sources/` as `<name>.bak-<timestamp>`, since apt warns about unknown extensions in `/etc/apt/sources.list.d/`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. It ends by printing the steps only you can run (sign-ins, the docker group) as one copy-paste block; `dotfiles post-install` prints it again at any time.
 
@@ -91,13 +93,15 @@ update-all          # summary only
 update-all -v       # full command output
 ```
 
-It runs `update-dotfiles`, `update-apt-all`, `update-dev-tools` and `update-user-tools`, and each can also be run alone. See [docs/bashrc.md](docs/bashrc.md) for the per-tool behavior.
+It runs `update-dotfiles`, `update-apt-all`, `update-dev-tools` and `update-user-tools`, and each can also be run alone. `update-user-tools` covers WinBox, Ventoy, XStreamingDesktop, PIA VPN, the OpenBot desktop app and an installed OpenBot server. See [docs/bashrc.md](docs/bashrc.md) for the per-tool behavior.
 
 `dotfiles update-check` reports repository commits and tool updates without installing anything. The daily user timer runs it at 10:00, sends a desktop notification when something is pending, and logs to `~/.local/state/dotfiles/update-check.log`.
 
 ## Versioning
 
 Every installer fetches the latest available version. There is no lockfile, no apt snapshot and no version matrix: two installs on different dates can produce different versions. That is intentional. `update-all` is the supported way to keep an existing machine current, and the backup sets cover managed files, not package or tool versions.
+
+The OpenBot desktop app is the one exception to a vendor's own release process: it is always installed from the newest release, so the staged rollout its in-app updater honors is bypassed. In-app checks still honor it.
 
 ## Shell
 
@@ -150,7 +154,7 @@ On Ubuntu, `install.sh` also registers these vendor repositories and installs th
 
 Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. It also enables rotation for dockerd's `json-file` logs (10 MB per file, 3 files) by writing `/etc/docker/daemon.json` when that file does not exist yet. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
 
-Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy, XStreamingDesktop and PIA VPN.
+Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy, XStreamingDesktop, PIA VPN and OpenBot.
 
 ## Developer and user tools
 
@@ -171,6 +175,8 @@ Not everything ships through apt. `install.sh` also installs:
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
 | Ventoy | latest SourceForge `ventoy-*-linux.tar.gz` into `~/Applications/Ventoy`, plus a menu entry for its GUI; `update-user-tools` installs it when missing and keeps it current |
 | XStreamingDesktop | latest GitHub release AppImage into `~/Applications/XStreamingDesktop`, plus a menu entry with the AppImage's own icon; `update-user-tools` installs it when missing and keeps it current |
+| OpenBot desktop | latest GitHub release AppImage as `~/Applications/OpenBot/OpenBot.AppImage`, plus a menu entry with the AppImage's icon and the AppArmor profile it needs on Ubuntu 23.10+; `update-user-tools` installs it when missing and keeps it current |
+| OpenBot server | vendor `install-server.sh`, only with `install.sh --with-openbot-server`: `openbot` system user, 1280x800 virtual display, boot-time service; `update-user-tools` keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |
 | GitKraken | current official `.deb` (amd64) |
 | git-removed-branches | `bun install -g git-removed-branches`; run `git removed-branches` to list and `git removed-branches --prune` to delete |
@@ -181,6 +187,8 @@ Not everything ships through apt. `install.sh` also installs:
 Impeccable has its own installer because it registers the `/impeccable` command as well as the skill, so it is not in `packages/skills.txt`.
 
 PIA VPN publishes no apt repository. `install.sh` runs the official `.run` installer, which sets up the `/opt/piavpn` install and its systemd service; `update-user-tools` downloads and reruns a newer one over the existing install, keeping settings and account data. On machines with lerd, `install.sh` also installs the PIA DNS helper and pins the PIA API zone in lerd's DNS config (`~/.local/share/lerd/dnsmasq/`); see [docs/pia-lerd.md](docs/pia-lerd.md).
+
+OpenBot publishes no `.deb`, so the desktop app is an AppImage that updates itself from **Settings → Updates**. `update-user-tools` also updates it from the release manifest, so `update-all` keeps the machine current without opening the app; that path installs the newest release and bypasses electron-updater's staged rollout. The AppArmor profile the AppImage needs on Ubuntu 23.10+ is extracted from the image and installed to `/etc/apparmor.d/openbot`, so the app can start on first launch. A menu entry and the `openbot://` handler are written at install time, so OpenBot is in the Application Menu before its first start; the app replaces them with its own on start. For an installed server, `update-user-tools` runs `sudo openbot update`, which reuses the release the server's own timer staged and restarts the service for about a minute; running agent turns stop. See [docs/bashrc.md](docs/bashrc.md) for the rows and checks.
 
 ## Unattended install
 

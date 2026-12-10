@@ -142,12 +142,12 @@ linux-generic                    · kept back (6.8.0-31.31)
 
 ### update-user-tools
 
-Updates the user-facing apps that still live outside apt: WinBox, Ventoy, XStreamingDesktop and PIA VPN.
+Updates the user-facing apps that still live outside apt: WinBox, Ventoy, XStreamingDesktop, PIA VPN, and OpenBot (desktop and server).
 
 ```bash
 update-user-tools          # summary only; command output is hidden
 update-user-tools -v       # stream downloads and installs
-update-user-tools --check  # report pending WinBox/Ventoy/XStreaming/PIA updates only
+update-user-tools --check  # report pending WinBox/Ventoy/XStreaming/PIA/OpenBot updates only
 ```
 
 ```
@@ -156,6 +156,8 @@ winbox                           · already latest (4.5)
 ventoy                           · already latest (1.1.19)
 xstreaming                       · already latest (1.10.3)
 pia                              · already latest (3.8.0+08539)
+openbot-desktop                  · already latest (0.87.0)
+openbot-server                   · already latest (0.87.0)
 ```
 
 - Refuses to run as root.
@@ -163,9 +165,11 @@ pia                              · already latest (3.8.0+08539)
 - **Ventoy**: distributed as a SourceForge `ventoy-<version>-linux.tar.gz` containing the GUI and CLI, unpacked flat into `~/Applications/Ventoy`; there is no package manager. `install.sh` installs it on a fresh machine, and this function installs it when missing and updates it otherwise. The latest version and tarball URL come from the project's SourceForge RSS feed, and the download is verified against the release's `sha256.txt`. An update replaces the folder while preserving a `Ventoy2Disk.ini` fallback config; the GUI's normal settings live in `~/.config/ventoy`, and files on Ventoy USB drives are never touched. The installed version is read from `ventoy/version`. Every run rewrites the desktop entry, both `~/.local/share/applications/ventoy.desktop` and the copy inside the install folder, pointing at the architecture's `VentoyGUI.*` binary. The GUI requires root and re-launches itself through `pkexec`, so opening the entry asks for your password.
 - **XStreamingDesktop**: distributed as the AppImage on its GitHub release, installed in its own `~/Applications/XStreamingDesktop` folder as `XStreaming.AppImage` next to its icon, a `version` marker and a small `xstreaming` launcher (the updater and the desktop entry both rely on those names); there is no apt repository. `install.sh` installs it when missing, and this function installs it when missing and updates it otherwise; the version comes from the release tag, falling back to the public release page when the unauthenticated GitHub API quota is spent. The AppImage is unpacked only to read its 256px icon, which is written next to it as `xstreaming.png`. The launcher runs the AppImage with `--no-sandbox`, as the AppImage's own entry does, and sends stdout to `/dev/null`: the app logs from its main process, and a launcher that hands it a closed pipe otherwise kills it with an uncaught `EPIPE`. Stderr and the exit status go to `~/.cache/xstreaming/xstreaming.log`, rotated to `xstreaming.log.prev` on each launch, so a crash leaves its real error behind. Every run also rewrites `~/.local/share/applications/xstreaming.desktop`. Running an AppImage needs the FUSE 2 runtime, which `packages/apt.txt` installs as `libfuse2t64`. Nothing is written inside the AppImage, so settings live in the app's own config directory and survive updates.
 - **PIA VPN**: distributed as an official makeself `.run` installer, installed under `/opt/piavpn` with a systemd service. The installed version comes from `piactl --version`; the release tag and `.run` URL come from the `pia-foss/desktop` GitHub release, using the API and falling back to the public release page when the unauthenticated API quota is spent. The build number in the file name makes the full version (`3.8.0+08539`). Only when it is newer is the roughly 78 MB installer downloaded and rerun; it upgrades in place and keeps settings. Because it writes to `/opt` and systemd, the update authenticates sudo up front; `update-all` usually still has the timestamp from `update-apt-all`. The PIA + lerd DNS helper and zone pin are installed separately by `install.sh`; see [pia-lerd.md](pia-lerd.md).
+- **OpenBot desktop**: distributed as the latest GitHub release AppImage; OpenBot publishes no `.deb`. `install.sh` installs it as `~/Applications/OpenBot/OpenBot.AppImage`, and this function installs it when missing and updates an existing copy. `install.sh` and this function also write `~/.local/share/applications/openbot.desktop` and extract the AppImage's icon to `~/Applications/OpenBot/openbot.png`, so the Application Menu has OpenBot before its first start; the app rewrites the entry and the `openbot://` handler on start. The installed version is read from the `openbot.desktop` file inside the AppImage, so it stays right when the app updates itself; only when the release manifest names a newer one is the roughly 268 MB image downloaded, its SHA-512 checked, and the file replaced atomically. The same image supplies the AppArmor profile installed to `/etc/apparmor.d/openbot`, which Ubuntu 23.10+ needs before the app will start; the profile is refreshed when the image changes and the row authenticates sudo first.
+- **OpenBot server**: installed only by `install.sh --with-openbot-server` with the vendor's `install-server.sh`, which creates the dedicated `openbot` user and a boot-time service. This function updates an installed server with `sudo openbot update`; that reuses the release the server's own update timer staged and restarts the service for about a minute, so running turns stop. The installed version is read from `/opt/OpenBot/app/*.desktop` (no sudo) and the desktop app's release manifest supplies the newest one.
 - The ArtCraft Launcher and Craft apps are installed from ArtCraft's APT repository by `install.sh`, so `update-apt-all` keeps them current and they no longer need their own updater.
-- `--check` reports WinBox, Ventoy, XStreaming and PIA updates without downloading or installing; it is what the daily timer calls.
-- WinBox and Ventoy downloads are verified against their published SHA-256 files before use.
+- `--check` reports WinBox, Ventoy, XStreaming, PIA and OpenBot updates without downloading or installing; it is what the daily timer calls. An OpenBot server that is not installed is reported as skipped.
+- WinBox and Ventoy downloads are verified against their published SHA-256 files before use; OpenBot's AppImage against the SHA-512 in its release manifest.
 - Failures mark the row and keep the log directory, which is printed at the end; exit status is `1` if any item failed.
 - Set `NO_COLOR=1` to disable the color output.
 

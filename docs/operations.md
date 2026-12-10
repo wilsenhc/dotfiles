@@ -51,6 +51,9 @@ Only the ten most recent sets are kept. A set with no entries is discarded.
 - Docker group membership
 - PIA installation and service state
 - OpenCode auth file
+- Laravel Cloud authentication
+- OpenBot desktop AppImage version
+- OpenBot server service state when the server is installed (an absent server is not installed, not a failure)
 - state manifest presence
 - update-check timer state
 
@@ -88,6 +91,8 @@ Verification is best-effort because publishers differ:
 | WinBox | SHA-256 from MikroTik's `.sha256` sidecar |
 | Ventoy | SHA-256 from the release's `sha256.txt` |
 | XStreamingDesktop | no publisher checksum; GitHub serves the AppImage over HTTPS |
+| OpenBot desktop | SHA-512 from the release manifest (`latest-linux.yml` or `latest-linux-arm64.yml`) |
+| OpenBot server | the vendor `install-server.sh` checks the same manifest's SHA-512 |
 | herdr | its official installer verifies the published SHA-256 |
 | Bun, lerd | published sums/signatures exist, but the current install path pipes the vendor script; not yet verified |
 | nvm | signed Git tag, but the installer script itself is not verified |
@@ -99,5 +104,7 @@ A checksum mismatch stops that install or update. An unavailable checksum prints
 ## Versioning
 
 This repository installs the latest available version of every tool by design. There is no lockfile, no pinned apt snapshot and no version matrix: two installs on different dates can produce different versions. `update-all` is the supported way to keep an existing machine current.
+
+OpenBot's staged rollout is the one vendor process this bypasses: the desktop AppImage is always installed from the newest release, while the app's own updater still honors the rollout when checked in Settings.
 
 The ten backup sets provide rollback for managed files, not for package or tool versions.
