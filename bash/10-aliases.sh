@@ -159,7 +159,7 @@ update-dev-tools() {
   # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
   # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
   local needs_root sudo_auth=0
-  for tool in node npm bun lerd go rust opencode hermes opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken; do
+  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
@@ -201,15 +201,6 @@ update-dev-tools() {
       # Go and Rust are lerd's mise runtimes, so lerd keeps them current
       go|rust)    cmd=(lerd runtime:install "$tool") ;;
       opencode)   cmd=(opencode upgrade) ;;
-      hermes)
-        # Self-updating git checkout: it resolves the stable release from
-        # GitHub, syncs dependencies and rebuilds the desktop app when one is
-        # present. Only run it when a newer release exists.
-        latest=$(_uut_hermes_tag 2>/dev/null)
-        latest=${latest#v}
-        [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1
-        cmd=(hermes update --yes)
-        ;;
       opencode-gui)
         # The desktop app is a .deb from a versioned URL with no apt repo, so
         # installing it needs root; sudo -n fails fast when there is none
@@ -942,46 +933,6 @@ _uut_pia_install_latest() {
   sudo -v || return 1
   _uut_pia_install "$url" || return 1
   printf 'pia installed (%s)\n' "$version"
-}
-
-# internal: latest published Hermes Agent release tag, from the GitHub
-# redirect the repo's own installer follows. It costs no API quota and the
-# redirect never lands on a draft, prerelease or canary tag.
-_uut_hermes_tag() {
-  local tag
-  tag=$(curl -sIL --max-time 20 -o /dev/null -w '%{url_effective}' \
-    https://github.com/NousResearch/hermes-agent/releases/latest 2>/dev/null |
-    sed 's|.*/tag/||')
-  case $tag in
-    v[0-9]*.[0-9]*.[0-9]*) printf '%s\n' "$tag" ;;
-    *) return 1 ;;
-  esac
-}
-
-# internal: installed Hermes version, from `hermes --version`.
-# Usage: _uut_hermes_version <hermes binary>
-_uut_hermes_version() {
-  "$1" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1
-}
-
-# internal: install Hermes Agent from its GitHub release tag, never the
-# hermes-agent.nousresearch.com one-liner: that host needs a VPN here, while
-# the script it serves is the same file. The script clones from GitHub, installs
-# the latest stable release, records the stable channel for `hermes update`,
-# and --non-interactive skips the provider wizard and the login gateway.
-_uut_hermes_install_latest() {
-  local tag script rc
-  tag=$(_uut_hermes_tag) || return 1
-  script=$(mktemp) || return 1
-  if ! curl -fsSL --max-time 60 \
-      "https://raw.githubusercontent.com/NousResearch/hermes-agent/$tag/scripts/install.sh" -o "$script"; then
-    rm -f "$script"
-    return 1
-  fi
-  bash "$script" --channel stable --non-interactive
-  rc=$?
-  rm -f "$script"
-  return "$rc"
 }
 
 # internal: report pending user-tool updates without changing anything.

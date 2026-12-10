@@ -55,12 +55,6 @@ SSH configuration is intentionally not managed by this repository.
 - [ ] Sign in to your providers so `~/.local/share/opencode/auth.json` is populated.
 - [ ] Run `dotfiles doctor` and confirm the OpenCode row is `ok`.
 
-## Hermes Agent
-
-- [ ] Run `hermes setup` the first time you use the agent: the installer skips the provider wizard, so there are no API keys yet.
-- [ ] Optional: `hermes gateway install` runs the agent in the background at login, for routines and phone connections. The installer skips it too.
-- [ ] On Ubuntu 23.10 and later, run `hermes desktop --install-apparmor-profile` once (sudo). It survives rebuilds, so the desktop app keeps Chromium's sandbox instead of falling back to `--no-sandbox` on its first menu launch after an update.
-
 ## Laravel Cloud
 
 - [ ] Run `cloud auth` to sign in through the browser; the token is saved in `~/.config/cloud/config.json`.

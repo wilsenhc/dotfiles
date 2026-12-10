@@ -68,7 +68,6 @@ update-dev-tools --check    # report pending updates without changing anything
 | `go` | `lerd runtime:install go` (lerd's mise) | `go version` |
 | `rust` | `lerd runtime:install rust` (lerd's mise) | `cargo --version` |
 | `opencode` | `opencode upgrade` | `opencode --version` |
-| `hermes` | `hermes update --yes`, only when a newer release exists (it resolves the stable release from GitHub and rebuilds the desktop app while one is present) | `hermes --version` |
 | `opencode-gui` | download + `sudo -n apt-get install` the latest `.deb`, only when behind | `dpkg-query` |
 | `opencode-rune` | download + `sudo -n apt-get install` the latest GitHub-release `.deb`, only when newer | `dpkg-query` |
 | `herdr-core` | `herdr-core update` | `herdr-core --version` |
