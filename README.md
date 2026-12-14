@@ -78,7 +78,7 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, herdr, WinBox, Ventoy, XStreamingDesktop, OpenBot desktop, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, Zed, herdr, WinBox, Ventoy, XStreamingDesktop, RSCode, OpenBot desktop, PIA VPN, GitKraken, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
 `--with-openbot-server` also installs the self-hosted OpenBot server from the vendor installer. It adds a dedicated `openbot` system user (home `/var/lib/openbot`), about twenty apt packages, and a boot-time `openbot.service` that runs headless under Xvfb. The server keeps its own data and cannot read your home, so leave the flag off on machines that should only run the desktop app. Signing in is a manual step: `sudo openbot login`.
 
@@ -93,7 +93,7 @@ update-all          # summary only
 update-all -v       # full command output
 ```
 
-It runs `update-dotfiles`, `update-apt-all`, `update-dev-tools` and `update-user-tools`, and each can also be run alone. `update-user-tools` covers WinBox, Ventoy, XStreamingDesktop, PIA VPN, the OpenBot desktop app and an installed OpenBot server. See [docs/bashrc.md](docs/bashrc.md) for the per-tool behavior.
+It runs `update-dotfiles`, `update-apt-all`, `update-dev-tools` and `update-user-tools`, and each can also be run alone. `update-user-tools` covers WinBox, Ventoy, XStreamingDesktop, RSCode, PIA VPN, the OpenBot desktop app and an installed OpenBot server. See [docs/bashrc.md](docs/bashrc.md) for the per-tool behavior.
 
 `dotfiles update-check` reports repository commits and tool updates without installing anything. The daily user timer runs it at 10:00, sends a desktop notification when something is pending, and logs to `~/.local/state/dotfiles/update-check.log`.
 
@@ -154,7 +154,7 @@ On Ubuntu, `install.sh` also registers these vendor repositories and installs th
 
 Docker follows Docker's Ubuntu instructions: its keyring and `.sources` file, the five engine packages, and the post-install step that adds you to the `docker` group. It also enables rotation for dockerd's `json-file` logs (10 MB per file, 3 files) by writing `/etc/docker/daemon.json` when that file does not exist yet. Group membership only applies to a new session, so log out and back in (or run `newgrp docker`) before using `docker` without `sudo`.
 
-Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy, XStreamingDesktop, PIA VPN and OpenBot.
+Because ArtCraft now comes from an apt repository, `update-apt-all` keeps its launcher and apps current; `update-user-tools` is reduced to WinBox, Ventoy, XStreamingDesktop, RSCode, PIA VPN and OpenBot.
 
 ## Developer and user tools
 
@@ -168,6 +168,7 @@ Not everything ships through apt. `install.sh` also installs:
 | Go, Rust | `lerd runtime:install go` and `lerd runtime:install rust`, so lerd's bundled mise installs and pins them; `bash/00-env.sh` puts mise's shims on `PATH` |
 | opencode | official installer for the CLI, plus the latest desktop `.deb` |
 | opencode-rune | latest Linux `.deb` from the `anomalyco/opencode-rune` GitHub release; `update-dev-tools` keeps it current |
+| Zed | official installer into `~/.local`; `update-dev-tools` keeps it current |
 | herdr | CLI and desktop-app installers |
 | herdr plugins | `herdr plugin install` for every entry in `packages/herdr-plugins.txt`; already-installed entries are skipped |
 | herdr config | sets `[ui] prompt_new_tab_name = false` in `~/.config/herdr/config.toml` (or `$HERDR_CONFIG_PATH`), so the automatic-rename plugin names new tabs instead of herdr asking for a name; other keys and comments are preserved |
@@ -175,6 +176,7 @@ Not everything ships through apt. `install.sh` also installs:
 | WinBox | latest MikroTik zip into `~/Applications/WinBox`; `update-user-tools` keeps it current |
 | Ventoy | latest SourceForge `ventoy-*-linux.tar.gz` into `~/Applications/Ventoy`, plus a menu entry for its GUI; `update-user-tools` installs it when missing and keeps it current |
 | XStreamingDesktop | latest GitHub release AppImage into `~/Applications/XStreamingDesktop`, plus a menu entry with the AppImage's own icon; `update-user-tools` installs it when missing and keeps it current |
+| RSCode | latest GitHub release AppImage into `~/Applications/RSCode`, plus a menu entry with the AppImage's icon; `update-user-tools` installs it when missing and keeps it current |
 | OpenBot desktop | latest GitHub release AppImage as `~/Applications/OpenBot/OpenBot.AppImage`, plus a menu entry with the AppImage's icon and the AppArmor profile it needs on Ubuntu 23.10+; `update-user-tools` installs it when missing and keeps it current |
 | OpenBot server | vendor `install-server.sh`, only with `install.sh --with-openbot-server`: `openbot` system user, 1280x800 virtual display, boot-time service; `update-user-tools` keeps it current |
 | PIA VPN | official Linux `.run` from the `pia-foss/desktop` release into `/opt/piavpn`; `update-user-tools` keeps it current |

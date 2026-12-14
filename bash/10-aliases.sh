@@ -159,7 +159,7 @@ update-dev-tools() {
   # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
   # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
   local needs_root sudo_auth=0
-  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken; do
+  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken zed; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
@@ -257,6 +257,25 @@ update-dev-tools() {
            ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
         cmd=(bash -o pipefail -c 'curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o /tmp/gitkraken-amd64.deb && sudo -n dpkg -i /tmp/gitkraken-amd64.deb && rm -f /tmp/gitkraken-amd64.deb')
         needs_root=1
+        ;;
+      zed)
+        # The official installer always downloads, so only run it when behind.
+        # Its download URL redirects to the versioned release, so the latest
+        # version costs no download: read the Location header and ask for one
+        # byte. The endpoint wants uname's arch names, not dpkg's.
+        local zed_arch
+        case $arch in
+          amd64) zed_arch=x86_64 ;;
+          arm64) zed_arch=aarch64 ;;
+          *) zed_arch= ;;
+        esac
+        if [ -n "$zed_arch" ]; then
+          latest=$(curl -s -o /dev/null -D - --max-time 20 -r 0-0 \
+              "https://cloud.zed.dev/releases/stable/latest/download?asset=zed&arch=$zed_arch&os=linux&source=install.sh" 2>/dev/null |
+            sed -n 's#.*/releases/download/v\([^/]*\)/.*#\1#p' | head -n1)
+        fi
+        [ -n "$latest" ] && [ "$latest" = "$before" ] && skip=1
+        cmd=(bash -o pipefail -c 'curl -f https://zed.dev/install.sh | sh')
         ;;
     esac
 
@@ -850,6 +869,132 @@ _uut_xstreaming_install_latest() {
   printf 'xstreaming installed (%s)\n' "$version"
 }
 
+# internal: latest RSCode release for this architecture, as "<version> <url>"
+# for its AppImage. The GitHub API allows 60 unauthenticated calls an hour per
+# address, so the release page is the fallback, and it carries the same tag.
+_uut_rscode_release() {
+  local arch body tag url
+  arch=$(dpkg --print-architecture 2>/dev/null) || arch=amd64
+  case $arch in
+    amd64) arch=x64 ;;
+    arm64) arch=arm64 ;;
+    *) return 1 ;;
+  esac
+  body=$(curl -fsSL --max-time 20 \
+    https://api.github.com/repos/rokartur/rscode/releases/latest 2>/dev/null) || body=
+  if [ -z "$body" ]; then
+    body=$(curl -fsSL --max-time 20 \
+      https://github.com/rokartur/rscode/releases/latest 2>/dev/null) || {
+      printf 'rscode: could not reach the GitHub API or the release page\n' >&2
+      return 1
+    }
+  fi
+
+  tag=$(printf '%s' "$body" |
+    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+  if [ -z "$tag" ]; then
+    tag=$(printf '%s' "$body" |
+      grep -oE '/rokartur/rscode/releases/tag/[^"/]+' | head -n1)
+    tag=${tag##*/}
+  fi
+  if [ -z "$tag" ]; then
+    printf 'rscode: release lookup found no tag\n' >&2
+    return 1
+  fi
+  # The release names each AppImage after the tag, e.g.
+  # RSCode-1.150.0.1-linux-x64.AppImage.
+  url="https://github.com/rokartur/rscode/releases/download/$tag/RSCode-${tag#v}-linux-$arch.AppImage"
+  printf '%s %s\n' "${tag#v}" "$url"
+}
+
+# internal: download the RSCode AppImage.
+# Usage: _uut_rscode_fetch <url> <work dir>
+_uut_rscode_fetch() {
+  local url=$1 dir=$2
+  mkdir -p "$dir" || return 1
+  curl -fsSL --max-time 900 "$url" -o "$dir/RSCode.AppImage" || return 1
+  chmod +x "$dir/RSCode.AppImage" || return 1
+}
+
+# internal: extract RSCode's icon from the AppImage.
+# Usage: _uut_rscode_icon <appimage> <work dir> <install dir>
+_uut_rscode_icon() {
+  local app=$1 work=$2 dir=$3
+  ( cd "$work" && "$app" --appimage-extract '*.png' >/dev/null 2>&1) || return 1
+  [ -f "$work/squashfs-root/rscode.png" ] || return 1
+  install -D -m 644 "$work/squashfs-root/rscode.png" "$dir/rscode.png"
+}
+
+# internal: (re)write RSCode's desktop entry.
+# Usage: _uut_rscode_desktop <install dir>
+_uut_rscode_desktop() {
+  local dir=$1 entry="$HOME/.local/share/applications/rscode.desktop"
+  mkdir -p "${entry%/*}" || return 1
+  {
+    printf '[Desktop Entry]\n'
+    printf 'Name=RSCode\n'
+    printf 'Comment=Code Editing. Redefined.\n'
+    printf 'GenericName=Text Editor\n'
+    printf 'Exec=%s/RSCode.AppImage %%F\n' "$dir"
+    printf 'Icon=%s/rscode.png\n' "$dir"
+    printf 'Terminal=false\n'
+    printf 'Type=Application\n'
+    printf 'StartupNotify=false\n'
+    printf 'StartupWMClass=com.rokartur.rscode\n'
+    printf 'Categories=TextEditor;Development;IDE;\n'
+    printf 'MimeType=application/x-rscode-workspace;\n'
+  } > "$entry" || return 1
+}
+
+# internal: replace the AppImage and its icon, and rewrite the desktop entry.
+# Usage: _uut_rscode_install <work dir> <install dir> <version> <marker>
+_uut_rscode_install() {
+  local work=$1 dir=$2 version=$3 marker=$4
+  mkdir -p "$dir" || return 1
+  install -m 755 "$work/RSCode.AppImage" "$dir/RSCode.AppImage.new" || return 1
+  mv -f "$dir/RSCode.AppImage.new" "$dir/RSCode.AppImage" || return 1
+  _uut_rscode_icon "$dir/RSCode.AppImage" "$work" "$dir" || true
+  printf '%s\n' "$version" > "$marker" || return 1
+  _uut_rscode_desktop "$dir" || return 1
+}
+
+# internal: download and install one release, cleaning the work tree.
+# Usage: _uut_rscode_update <version> <url> <install dir> <marker>
+_uut_rscode_update() {
+  local version=$1 url=$2 dir=$3 marker=$4 tmp rc=1
+  tmp=$(mktemp -d) || return 1
+  if _uut_rscode_fetch "$url" "$tmp" &&
+     _uut_rscode_install "$tmp" "$dir" "$version" "$marker"; then
+    rc=0
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+# internal: install RSCode when it is missing; update-user-tools installs and
+# updates it. Called by install.sh.
+_uut_rscode_install_latest() {
+  local dir="$HOME/Applications/RSCode"
+  local marker="$dir/version"
+  local release version url current
+
+  if [ -x "$dir/RSCode.AppImage" ]; then
+    current=$(cat "$marker" 2>/dev/null) || current=
+    printf 'rscode already installed%s\n' "${current:+ ($current)}"
+    _uut_rscode_desktop "$dir" || true
+    return 0
+  fi
+
+  release=$(_uut_rscode_release) || return 1
+  read -r version url <<<"$release"
+  if [ -z "$version" ] || [ -z "$url" ]; then
+    printf 'rscode: release lookup found no version or AppImage URL\n' >&2
+    return 1
+  fi
+  _uut_rscode_update "$version" "$url" "$dir" "$marker" || return 1
+  printf 'rscode installed (%s)\n' "$version"
+}
+
 # internal: current PIA release for this architecture, as "<version> <url>".
 # PIA has no apt repo: the official installer is a makeself .run, and the
 # release body carries its versioned download URL.
@@ -1132,6 +1277,7 @@ _uut_check() {
   local zip latest current release
   local ventoy_latest ventoy_current
   local xs_latest xs_current
+  local rs_latest rs_current
   local pia_latest pia_url pia_current
   local ob_release ob_latest ob_current
 
@@ -1187,6 +1333,24 @@ _uut_check() {
         printf '%-32s %s· up to date (%s)%s\n' xstreaming "$dim" "$xs_current" "$rst"
       else
         printf '%-32s %s↑ update available (%s => %s)%s\n' xstreaming "$grn" "$xs_current" "$xs_latest" "$rst"
+      fi
+    fi
+  fi
+
+  if [ ! -x "$HOME/Applications/RSCode/RSCode.AppImage" ]; then
+    printf '%-32s %s· skipped (not installed)%s\n' rscode "$dim" "$rst"
+  else
+    rs_current=$(cat "$HOME/Applications/RSCode/version" 2>/dev/null)
+    if ! release=$(_uut_rscode_release 2>/dev/null); then
+      printf '%-32s %s? check unavailable%s\n' rscode "$dim" "$rst"
+    else
+      read -r rs_latest _ <<<"$release"
+      if [ -z "$rs_current" ] || [ -z "$rs_latest" ]; then
+        printf '%-32s %s? check unavailable%s\n' rscode "$dim" "$rst"
+      elif ! dpkg --compare-versions "$rs_latest" gt "$rs_current"; then
+        printf '%-32s %s· up to date (%s)%s\n' rscode "$dim" "$rs_current" "$rst"
+      else
+        printf '%-32s %s↑ update available (%s => %s)%s\n' rscode "$grn" "$rs_current" "$rs_latest" "$rst"
       fi
     fi
   fi
@@ -1416,6 +1580,44 @@ update-user-tools() {
   fi
   if [ -x "$xs_dir/XStreaming.AppImage" ]; then
     dotfiles_state_tool xstreaming "$(cat "$xs_marker" 2>/dev/null)" || true
+  fi
+
+  # --- RSCode: a GitHub release AppImage, no apt repo ---
+  local rs_dir="$HOME/Applications/RSCode"
+  local rs_marker="$rs_dir/version"
+  local rs_current rs_release rs_latest rs_url
+  rs_current=$(cat "$rs_marker" 2>/dev/null) || rs_current=
+  if ! rs_release=$(_uut_rscode_release 2>"$logdir/rscode.log"); then
+    printf '%-32s %sx failed (release lookup)%s\n' rscode "$red" "$rst"
+    failed=1
+  else
+    read -r rs_latest rs_url <<<"$rs_release"
+    if [ -z "$rs_latest" ] || [ -z "$rs_url" ]; then
+      printf '%-32s %sx failed (version)%s\n' rscode "$red" "$rst"
+      failed=1
+    elif [ ! -x "$rs_dir/RSCode.AppImage" ]; then
+      if _uut_run rscode _uut_rscode_update "$rs_latest" "$rs_url" "$rs_dir" "$rs_marker"; then
+        printf '%-32s %s+ installed (%s)%s\n' rscode "$grn" "$rs_latest" "$rst"
+      else
+        printf '%-32s %sx failed (install)%s\n' rscode "$red" "$rst"
+        failed=1
+      fi
+    elif [ -n "$rs_current" ] && ! dpkg --compare-versions "$rs_latest" gt "$rs_current"; then
+      if _uut_rscode_desktop "$rs_dir"; then
+        printf '%-32s %s· already latest (%s)%s\n' rscode "$dim" "$rs_current" "$rst"
+      else
+        printf '%-32s %sx failed (desktop entry)%s\n' rscode "$red" "$rst"
+        failed=1
+      fi
+    elif _uut_run rscode _uut_rscode_update "$rs_latest" "$rs_url" "$rs_dir" "$rs_marker"; then
+      printf '%-32s %s↑ updated %s => %s%s\n' rscode "$grn" "$rs_current" "$rs_latest" "$rst"
+    else
+      printf '%-32s %sx failed (update)%s\n' rscode "$red" "$rst"
+      failed=1
+    fi
+  fi
+  if [ -x "$rs_dir/RSCode.AppImage" ]; then
+    dotfiles_state_tool rscode "$(cat "$rs_marker" 2>/dev/null)" || true
   fi
 
   # --- PIA VPN: official .run installer, no apt repo, needs root ---

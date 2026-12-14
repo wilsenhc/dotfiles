@@ -573,6 +573,9 @@ done
 
 curl -fsSL https://opencode.ai/v2/install | bash
 
+# Zed editor: the official script unpacks it into ~/.local and links `zed`.
+curl -f https://zed.dev/install.sh | sh
+
 arch=$(dpkg --print-architecture)
 tmpdir=$(mktemp -d)
 
@@ -696,6 +699,12 @@ fi
 step=XStreamingDesktop
 if ! _uut_xstreaming_install_latest; then
   say "warning: XStreaming install failed; update-user-tools will retry it"
+fi
+
+# RSCode: a GitHub AppImage, also owned by update-user-tools.
+step=RSCode
+if ! _uut_rscode_install_latest; then
+  say "warning: RSCode install failed; update-user-tools will retry it"
 fi
 
 # OpenBot desktop: a GitHub AppImage, also owned by update-user-tools. It

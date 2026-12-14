@@ -53,7 +53,7 @@ update-dev-tools --check    # report pending updates without changing anything
 - Starts with a dim `==> update-dev-tools` title, so a chained run shows which step is executing.
 - Refuses to run as root: it updates tools under `$HOME`, and root would target `/root`.
 - Missing tools are **skipped**: a tool whose command is absent prints `· skipped (not installed)` and the run continues.
-- Reinstallers that always download (bun, herdr app, opencode desktop) only run when the published version is newer than the installed one.
+- Reinstallers that always download (bun, herdr app, zed, opencode desktop) only run when the published version is newer than the installed one.
 - `--check` prints `· up to date`, `↑ update available`, or `? check unavailable` and never downloads or installs. Tools without a separate latest-version endpoint cannot be checked this way.
 - Successful runs record tool versions in `~/.local/state/dotfiles/state.json`.
 - Exit status is `0` when nothing failed, `1` if any update failed; on failure the log directory is printed instead of deleted.
@@ -79,6 +79,7 @@ update-dev-tools --check    # report pending updates without changing anything
 | `git-removed-branches` | `bun install -g git-removed-branches`, only when behind | `git-removed-branches --version` |
 | `laravel-cloud-cli` | `bun install -g @laravel/cloud-cli`, only when behind | `cloud --version` |
 | `gitkraken` | download + `sudo -n dpkg -i` the latest .deb, only when newer | `dpkg-query` |
+| `zed` | official installer, only when behind | `zed --version` |
 
 Notes:
 - `node` and `npm` need `nvm`; `impeccable` and `global-skills` need `bunx`. The latest Impeccable version comes from `bun info impeccable version`.
@@ -87,6 +88,7 @@ Notes:
 - `opencode-gui`, `opencode-rune` and `gitkraken` install with `sudo`; when one of them is actually behind, the run authenticates once up front (`sudo -v`) so the prompt is not swallowed by the per-tool log, then installs with `sudo -n`. A run that already authenticated (for example `update-apt-all` in `update-all`) is not asked again; a refused or timed-out password reports failure for the row instead of hanging.
 - The opencode desktop app downloads roughly 250 MB, and opencode-rune roughly 180 MB, and only when a newer version exists.
 - GitKraken reads the latest version from the download redirect's `Location` header by requesting one byte, so the version check costs no download; the .deb is fetched only when it is actually newer.
+- Zed does the same: its download URL redirects to the versioned release, so the check costs no download and the installer only runs when a newer version exists.
 
 ### update-dotfiles
 
@@ -142,12 +144,12 @@ linux-generic                    · kept back (6.8.0-31.31)
 
 ### update-user-tools
 
-Updates the user-facing apps that still live outside apt: WinBox, Ventoy, XStreamingDesktop, PIA VPN, and OpenBot (desktop and server).
+Updates the user-facing apps that still live outside apt: WinBox, Ventoy, XStreamingDesktop, RSCode, PIA VPN, and OpenBot (desktop and server).
 
 ```bash
 update-user-tools          # summary only; command output is hidden
 update-user-tools -v       # stream downloads and installs
-update-user-tools --check  # report pending WinBox/Ventoy/XStreaming/PIA/OpenBot updates only
+update-user-tools --check  # report pending WinBox/Ventoy/XStreaming/RSCode/PIA/OpenBot updates only
 ```
 
 ```
@@ -155,6 +157,7 @@ update-user-tools --check  # report pending WinBox/Ventoy/XStreaming/PIA/OpenBot
 winbox                           · already latest (4.5)
 ventoy                           · already latest (1.1.19)
 xstreaming                       · already latest (1.10.3)
+rscode                           · already latest (1.150.0.1)
 pia                              · already latest (3.8.0+08539)
 openbot-desktop                  · already latest (0.87.0)
 openbot-server                   · already latest (0.87.0)
@@ -164,12 +167,13 @@ openbot-server                   · already latest (0.87.0)
 - **WinBox**: distributed by MikroTik as a zip, manually unpacked into `~/Applications/WinBox`; there is no package manager. `install.sh` installs it when missing; this function updates an existing copy. The current version is read from `mikrotik.com/download/winbox` and remembered in `~/Applications/WinBox.version`. When it differs, the zip is downloaded and its binary compared by SHA-256 with the installed one: identical writes the marker, different replaces `WinBox` and `assets/`. Every run also rewrites the desktop entry, both `~/.local/share/applications/winbox.desktop` and the copy inside the install folder, so the paths always match the current location. User data in `~/.local/share/MikroTik/WinBox` is untouched. MikroTik publishes no checksum for the zip, so that download is HTTPS-only.
 - **Ventoy**: distributed as a SourceForge `ventoy-<version>-linux.tar.gz` containing the GUI and CLI, unpacked flat into `~/Applications/Ventoy`; there is no package manager. `install.sh` installs it on a fresh machine, and this function installs it when missing and updates it otherwise. The latest version and tarball URL come from the project's SourceForge RSS feed, and the download is verified against the release's `sha256.txt`. An update replaces the folder while preserving a `Ventoy2Disk.ini` fallback config; the GUI's normal settings live in `~/.config/ventoy`, and files on Ventoy USB drives are never touched. The installed version is read from `ventoy/version`. Every run rewrites the desktop entry, both `~/.local/share/applications/ventoy.desktop` and the copy inside the install folder, pointing at the architecture's `VentoyGUI.*` binary. The GUI requires root and re-launches itself through `pkexec`, so opening the entry asks for your password.
 - **XStreamingDesktop**: distributed as the AppImage on its GitHub release, installed in its own `~/Applications/XStreamingDesktop` folder as `XStreaming.AppImage` next to its icon, a `version` marker and a small `xstreaming` launcher (the updater and the desktop entry both rely on those names); there is no apt repository. `install.sh` installs it when missing, and this function installs it when missing and updates it otherwise; the version comes from the release tag, falling back to the public release page when the unauthenticated GitHub API quota is spent. The AppImage is unpacked only to read its 256px icon, which is written next to it as `xstreaming.png`. The launcher runs the AppImage with `--no-sandbox`, as the AppImage's own entry does, and sends stdout to `/dev/null`: the app logs from its main process, and a launcher that hands it a closed pipe otherwise kills it with an uncaught `EPIPE`. Stderr and the exit status go to `~/.cache/xstreaming/xstreaming.log`, rotated to `xstreaming.log.prev` on each launch, so a crash leaves its real error behind. Every run also rewrites `~/.local/share/applications/xstreaming.desktop`. Running an AppImage needs the FUSE 2 runtime, which `packages/apt.txt` installs as `libfuse2t64`. Nothing is written inside the AppImage, so settings live in the app's own config directory and survive updates.
+- **RSCode**: distributed as the AppImage on its GitHub release, installed in its own `~/Applications/RSCode` folder as `RSCode.AppImage` next to its icon and a `version` marker; there is no apt repository. `install.sh` installs it when missing, and this function installs it when missing and updates it otherwise. The version comes from the release tag, falling back to the public release page when the unauthenticated GitHub API quota is spent; the AppImage URL is built from that tag (`RSCode-<version>-linux-x64.AppImage`, or `linux-arm64`). The AppImage is unpacked only to read its own `rscode.png` icon. Every run also rewrites `~/.local/share/applications/rscode.desktop`, which launches the AppImage directly. Running an AppImage needs the FUSE 2 runtime, which `packages/apt.txt` installs as `libfuse2t64`.
 - **PIA VPN**: distributed as an official makeself `.run` installer, installed under `/opt/piavpn` with a systemd service. The installed version comes from `piactl --version`; the release tag and `.run` URL come from the `pia-foss/desktop` GitHub release, using the API and falling back to the public release page when the unauthenticated API quota is spent. The build number in the file name makes the full version (`3.8.0+08539`). Only when it is newer is the roughly 78 MB installer downloaded and rerun; it upgrades in place and keeps settings. Because it writes to `/opt` and systemd, the update authenticates sudo up front; `update-all` usually still has the timestamp from `update-apt-all`. The PIA + lerd DNS helper and zone pin are installed separately by `install.sh`; see [pia-lerd.md](pia-lerd.md).
 - **OpenBot desktop**: distributed as the latest GitHub release AppImage; OpenBot publishes no `.deb`. `install.sh` installs it as `~/Applications/OpenBot/OpenBot.AppImage`, and this function installs it when missing and updates an existing copy. `install.sh` and this function also write `~/.local/share/applications/openbot.desktop` and extract the AppImage's icon to `~/Applications/OpenBot/openbot.png`, so the Application Menu has OpenBot before its first start; the app rewrites the entry and the `openbot://` handler on start. The installed version is read from the `openbot.desktop` file inside the AppImage, so it stays right when the app updates itself; only when the release manifest names a newer one is the roughly 268 MB image downloaded, its SHA-512 checked, and the file replaced atomically. The same image supplies the AppArmor profile installed to `/etc/apparmor.d/openbot`, which Ubuntu 23.10+ needs before the app will start; the profile is refreshed when the image changes and the row authenticates sudo first.
 - **OpenBot server**: installed only by `install.sh --with-openbot-server` with the vendor's `install-server.sh`, which creates the dedicated `openbot` user and a boot-time service. This function updates an installed server with `sudo openbot update`; that reuses the release the server's own update timer staged and restarts the service for about a minute, so running turns stop. The installed version is read from `/opt/OpenBot/app/*.desktop` (no sudo) and the desktop app's release manifest supplies the newest one.
 - The ArtCraft Launcher and Craft apps are installed from ArtCraft's APT repository by `install.sh`, so `update-apt-all` keeps them current and they no longer need their own updater.
-- `--check` reports WinBox, Ventoy, XStreaming, PIA and OpenBot updates without downloading or installing; it is what the daily timer calls. An OpenBot server that is not installed is reported as skipped.
-- WinBox and Ventoy downloads are verified against their published SHA-256 files before use; OpenBot's AppImage against the SHA-512 in its release manifest.
+- `--check` reports WinBox, Ventoy, XStreaming, RSCode, PIA and OpenBot updates without downloading or installing; it is what the daily timer calls. An OpenBot server that is not installed is reported as skipped.
+- WinBox and Ventoy downloads are verified against their published SHA-256 files before use; OpenBot's AppImage against the SHA-512 in its release manifest. RSCode publishes no checksum for its AppImage, so that download is HTTPS-only.
 - Failures mark the row and keep the log directory, which is printed at the end; exit status is `1` if any item failed.
 - Set `NO_COLOR=1` to disable the color output.
 
