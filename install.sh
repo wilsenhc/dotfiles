@@ -33,24 +33,29 @@ install_tracked() {
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--dry-run] [--with-openbot-server]
+Usage: install.sh [--dry-run] [--only-cli] [--with-openbot-server]
 
 Applies this dotfiles repository to the current Ubuntu machine. Safe to re-run.
 
   -n, --dry-run  show the packages that would be purged, then exit
+      --only-cli skip GUI applications and install only CLI/TUI tools and the
+                 services a terminal-only machine needs (Ubuntu Server)
       --with-openbot-server
                  also install the self-hosted OpenBot server, which adds a
-                 dedicated `openbot` user and a boot-time service
+                 dedicated `openbot` user and a boot-time service; it is
+                 installed with --only-cli too, since it is headless
   -h, --help     show this help
 EOF
 }
 
 dry_run=0
+only_cli=0
 openbot_server=0
 while [ "$#" -gt 0 ]; do
   case $1 in
     -h|--help) usage; exit 0 ;;
     -n|--dry-run) dry_run=1 ;;
+    --only-cli) only_cli=1 ;;
     --with-openbot-server) openbot_server=1 ;;
     *) die "unknown argument: $1 (try --help)" ;;
   esac
@@ -99,6 +104,20 @@ fi
 # --- packages --------------------------------------------------------------
 step="apt packages"
 mapfile -t packages < <(grep -vE '^[[:space:]]*(#|$)' "$repo_dir/packages/apt.txt" || true)
+if [ "$only_cli" = 1 ]; then
+  # apt-gui.txt names the GUI packages in apt.txt that a terminal-only machine
+  # does not need; everything else (including fonts and notify-send) stays.
+  mapfile -t apt_gui < <(grep -vE '^[[:space:]]*(#|$)' "$repo_dir/packages/apt-gui.txt" 2>/dev/null || true)
+  cli_packages=()
+  for package in "${packages[@]}"; do
+    gui=0
+    for gui_package in "${apt_gui[@]}"; do
+      if [ "$package" = "$gui_package" ]; then gui=1; break; fi
+    done
+    [ "$gui" = 1 ] || cli_packages+=("$package")
+  done
+  packages=("${cli_packages[@]}")
+fi
 if [ "${#packages[@]}" -gt 0 ]; then
   say "Installing ${#packages[@]} packages from packages/apt.txt..."
   # ttf-mscorefonts-installer stops on the EULA prompt otherwise
@@ -112,6 +131,15 @@ fi
 
 dotfiles_state_init || say "warning: could not initialize the state manifest"
 dotfiles_state_repo "$repo_dir" || true
+# Record the install mode so the update functions know whether this machine
+# wants GUI tools; a later run without --only-cli clears it again.
+if [ "$only_cli" = 1 ]; then
+  dotfiles_state_merge '.install={only_cli:true} | .updated_at=$now' \
+    --arg now "$(dotfiles_now)" || true
+else
+  dotfiles_state_merge '.install={only_cli:false} | .updated_at=$now' \
+    --arg now "$(dotfiles_now)" || true
+fi
 trap 'dotfiles_backup_finish >/dev/null 2>&1 || true' EXIT
 
 # --- shell fragments -------------------------------------------------------
@@ -295,14 +323,15 @@ if [ "${ID:-}" = ubuntu ]; then
   sudo install -m 0755 -d /etc/apt/keyrings
 
   # Microsoft: VS Code and Edge share one signing key.
-  curl -fsSL https://packages.microsoft.com/keys/microsoft.asc |
-    sudo gpg --dearmor --yes -o /usr/share/keyrings/microsoft.gpg
-  sudo chmod 644 /usr/share/keyrings/microsoft.gpg
-  for pair in "vscode|https://packages.microsoft.com/repos/code" \
-              "microsoft-edge|https://packages.microsoft.com/repos/edge-stable"; do
-    name=${pair%%|*}
-    uri=${pair#*|}
-    sudo tee "/etc/apt/sources.list.d/$name.sources" >/dev/null <<EOF
+  if [ "$only_cli" = 0 ]; then
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc |
+      sudo gpg --dearmor --yes -o /usr/share/keyrings/microsoft.gpg
+    sudo chmod 644 /usr/share/keyrings/microsoft.gpg
+    for pair in "vscode|https://packages.microsoft.com/repos/code" \
+                "microsoft-edge|https://packages.microsoft.com/repos/edge-stable"; do
+      name=${pair%%|*}
+      uri=${pair#*|}
+      sudo tee "/etc/apt/sources.list.d/$name.sources" >/dev/null <<EOF
 Types: deb
 URIs: $uri
 Suites: stable
@@ -310,11 +339,12 @@ Components: main
 Architectures: $arch
 Signed-By: /usr/share/keyrings/microsoft.gpg
 EOF
-  done
-  third_party+=(code microsoft-edge-stable)
+    done
+    third_party+=(code microsoft-edge-stable)
+  fi
 
   # Google Chrome is amd64 only.
-  if [ "$arch" = amd64 ]; then
+  if [ "$only_cli" = 0 ] && [ "$arch" = amd64 ]; then
     curl -fsSL https://dl.google.com/linux/linux_signing_key.pub |
       sudo gpg --dearmor --yes -o /usr/share/keyrings/google-chrome.gpg
     sudo chmod 644 /usr/share/keyrings/google-chrome.gpg
@@ -381,10 +411,11 @@ EOF
   third_party+=(cloudflared)
 
   # Cloudflare WARP client.
-  curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg |
-    sudo gpg --dearmor --yes -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
-  sudo chmod 644 /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
-  sudo tee /etc/apt/sources.list.d/cloudflare-client.sources >/dev/null <<EOF
+  if [ "$only_cli" = 0 ]; then
+    curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg |
+      sudo gpg --dearmor --yes -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+    sudo chmod 644 /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+    sudo tee /etc/apt/sources.list.d/cloudflare-client.sources >/dev/null <<EOF
 Types: deb
 URIs: https://pkg.cloudflareclient.com/
 Suites: $ubuntu_codename
@@ -392,13 +423,15 @@ Components: main
 Architectures: $arch
 Signed-By: /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
 EOF
-  third_party+=(cloudflare-warp)
+    third_party+=(cloudflare-warp)
+  fi
 
   # Slack.
-  curl -fsSL https://packagecloud.io/slacktechnologies/slack/gpgkey |
-    sudo gpg --dearmor --yes -o /usr/share/keyrings/slacktechnologies_slack-archive-keyring.gpg
-  sudo chmod 644 /usr/share/keyrings/slacktechnologies_slack-archive-keyring.gpg
-  sudo tee /etc/apt/sources.list.d/slack.sources >/dev/null <<EOF
+  if [ "$only_cli" = 0 ]; then
+    curl -fsSL https://packagecloud.io/slacktechnologies/slack/gpgkey |
+      sudo gpg --dearmor --yes -o /usr/share/keyrings/slacktechnologies_slack-archive-keyring.gpg
+    sudo chmod 644 /usr/share/keyrings/slacktechnologies_slack-archive-keyring.gpg
+    sudo tee /etc/apt/sources.list.d/slack.sources >/dev/null <<EOF
 Types: deb
 URIs: https://packagecloud.io/slacktechnologies/slack/debian/
 Suites: jessie
@@ -406,14 +439,16 @@ Components: main
 Architectures: $arch
 Signed-By: /usr/share/keyrings/slacktechnologies_slack-archive-keyring.gpg
 EOF
-  third_party+=(slack-desktop)
+    third_party+=(slack-desktop)
+  fi
 
   # Spotify.
-  drop_source_uri repository.spotify.com /etc/apt/sources.list.d/spotify.sources
-  curl -fsSL https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.gpg |
-    sudo gpg --dearmor --yes -o /etc/apt/keyrings/spotify.gpg
-  sudo chmod 644 /etc/apt/keyrings/spotify.gpg
-  sudo tee /etc/apt/sources.list.d/spotify.sources >/dev/null <<EOF
+  if [ "$only_cli" = 0 ]; then
+    drop_source_uri repository.spotify.com /etc/apt/sources.list.d/spotify.sources
+    curl -fsSL https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.gpg |
+      sudo gpg --dearmor --yes -o /etc/apt/keyrings/spotify.gpg
+    sudo chmod 644 /etc/apt/keyrings/spotify.gpg
+    sudo tee /etc/apt/sources.list.d/spotify.sources >/dev/null <<EOF
 Types: deb
 URIs: https://repository.spotify.com/
 Suites: stable
@@ -421,10 +456,11 @@ Components: non-free
 Architectures: $arch
 Signed-By: /etc/apt/keyrings/spotify.gpg
 EOF
-  third_party+=(spotify-client)
+    third_party+=(spotify-client)
+  fi
 
   # Steam needs i386 and is amd64 only.
-  if [ "$arch" = amd64 ]; then
+  if [ "$only_cli" = 0 ] && [ "$arch" = amd64 ]; then
     curl -fsSL https://repo.steampowered.com/steam/archive/stable/steam.gpg |
       sudo tee /usr/share/keyrings/steam.gpg >/dev/null
     sudo chmod 644 /usr/share/keyrings/steam.gpg
@@ -442,7 +478,7 @@ EOF
 
   # Bruno (amd64 only). Its vendor key URL has been returning 404, so the same
   # key is fetched from the keyserver by fingerprint when that happens.
-  if [ "$arch" = amd64 ]; then
+  if [ "$only_cli" = 0 ] && [ "$arch" = amd64 ]; then
     if ! curl -fsSL https://debian.usebruno.com/bruno-archive-keyring.gpg |
          sudo gpg --dearmor --yes -o /etc/apt/keyrings/bruno.gpg 2>/dev/null; then
       # the vendor URL 404s; Ubuntu's keyserver carries the same key with its UID
@@ -463,11 +499,12 @@ EOF
   fi
 
   # TablePlus: its repo path follows the Ubuntu major version.
-  drop_source_uri deb.tableplus.com /etc/apt/sources.list.d/tableplus.sources
-  curl -fsSL https://deb.tableplus.com/apt.tableplus.com.gpg.key |
-    sudo gpg --dearmor --yes -o /usr/share/keyrings/tableplus-archive-keyring.gpg
-  sudo chmod 644 /usr/share/keyrings/tableplus-archive-keyring.gpg
-  sudo tee /etc/apt/sources.list.d/tableplus.sources >/dev/null <<EOF
+  if [ "$only_cli" = 0 ]; then
+    drop_source_uri deb.tableplus.com /etc/apt/sources.list.d/tableplus.sources
+    curl -fsSL https://deb.tableplus.com/apt.tableplus.com.gpg.key |
+      sudo gpg --dearmor --yes -o /usr/share/keyrings/tableplus-archive-keyring.gpg
+    sudo chmod 644 /usr/share/keyrings/tableplus-archive-keyring.gpg
+    sudo tee /etc/apt/sources.list.d/tableplus.sources >/dev/null <<EOF
 Types: deb
 URIs: https://deb.tableplus.com/debian/$ubuntu_major/
 Suites: tableplus
@@ -475,20 +512,25 @@ Components: main
 Architectures: $arch
 Signed-By: /usr/share/keyrings/tableplus-archive-keyring.gpg
 EOF
-  third_party+=(tableplus)
+    third_party+=(tableplus)
+  fi
 
   # ArtCraft: launcher and Craft apps, updated by apt like everything else.
-  sudo curl -fsSL https://getartcraft.com/keys/artcraft.gpg -o /etc/apt/keyrings/artcraft.gpg
-  sudo chmod 644 /etc/apt/keyrings/artcraft.gpg
-  sudo curl -fsSL https://getartcraft.com/apt/artcraft.sources -o /etc/apt/sources.list.d/artcraft.sources
-  third_party+=(anicraft artcraft-launcher craft-anything deckcraft effectcraft gridcraft pdfcraft photocraft vectorcraft wordcraft)
+  if [ "$only_cli" = 0 ]; then
+    sudo curl -fsSL https://getartcraft.com/keys/artcraft.gpg -o /etc/apt/keyrings/artcraft.gpg
+    sudo chmod 644 /etc/apt/keyrings/artcraft.gpg
+    sudo curl -fsSL https://getartcraft.com/apt/artcraft.sources -o /etc/apt/sources.list.d/artcraft.sources
+    third_party+=(anicraft artcraft-launcher craft-anything deckcraft effectcraft gridcraft pdfcraft photocraft vectorcraft wordcraft)
+  fi
 
   # Ghostty lives in a PPA.
-  if ! command -v add-apt-repository >/dev/null 2>&1; then
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y software-properties-common
+  if [ "$only_cli" = 0 ]; then
+    if ! command -v add-apt-repository >/dev/null 2>&1; then
+      sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y software-properties-common
+    fi
+    sudo add-apt-repository -y ppa:mkasberg/ghostty-ubuntu >/dev/null
+    third_party+=(ghostty)
   fi
-  sudo add-apt-repository -y ppa:mkasberg/ghostty-ubuntu >/dev/null
-  third_party+=(ghostty)
 
   sudo apt-get update
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "${third_party[@]}"
@@ -573,53 +615,58 @@ done
 
 curl -fsSL https://opencode.ai/v2/install | bash
 
-# Zed editor: the official script unpacks it into ~/.local and links `zed`.
-curl -f https://zed.dev/install.sh | sh
+# GUI editors and desktop clients: skipped on a CLI-only machine.
+if [ "$only_cli" = 0 ]; then
+  # Zed editor: the official script unpacks it into ~/.local and links `zed`.
+  curl -f https://zed.dev/install.sh | sh
 
-arch=$(dpkg --print-architecture)
-tmpdir=$(mktemp -d)
+  arch=$(dpkg --print-architecture)
+  tmpdir=$(mktemp -d)
 
-# opencode desktop: the latest API URL redirects to the current versioned .deb
-if [ "$arch" = amd64 ] || [ "$arch" = arm64 ]; then
-  curl -fsSL "https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-$arch.deb" -o "$tmpdir/opencode-desktop.deb"
-  opencode_sha=$(dotfiles_opencode_deb_sha256 "$arch")
-  if [ -z "$opencode_sha" ]; then
-    say "warning: opencode desktop checksum unavailable; continuing"
-  elif ! dotfiles_verify_sha256 "$tmpdir/opencode-desktop.deb" "$opencode_sha"; then
-    die "opencode desktop checksum mismatch"
-  fi
-  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/opencode-desktop.deb"
-fi
-
-# opencode-rune: OpenCode's Rust desktop client, distributed as a versioned
-# .deb on GitHub releases with no apt repo, so root is needed.
-if rune_release=$(dotfiles_opencode_rune_release); then
-  read -r _ rune_version rune_sha rune_url <<<"$rune_release"
-  rune_current=$(dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null || true)
-  if [ "$rune_current" = "$rune_version" ]; then
-    say "opencode-rune already at $rune_version"
-  else
-    curl -fsSL "$rune_url" -o "$tmpdir/opencode-rune.deb"
-    if [ -z "$rune_sha" ]; then
-      say "warning: opencode-rune checksum unavailable; continuing"
-    elif ! dotfiles_verify_sha256 "$tmpdir/opencode-rune.deb" "$rune_sha"; then
-      die "opencode-rune checksum mismatch"
+  # opencode desktop: the latest API URL redirects to the current versioned .deb
+  if [ "$arch" = amd64 ] || [ "$arch" = arm64 ]; then
+    curl -fsSL "https://opencode.ai/update/api/latest/desktop/opencode/opencode-desktop-linux-$arch.deb" -o "$tmpdir/opencode-desktop.deb"
+    opencode_sha=$(dotfiles_opencode_deb_sha256 "$arch")
+    if [ -z "$opencode_sha" ]; then
+      say "warning: opencode desktop checksum unavailable; continuing"
+    elif ! dotfiles_verify_sha256 "$tmpdir/opencode-desktop.deb" "$opencode_sha"; then
+      die "opencode desktop checksum mismatch"
     fi
-    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/opencode-rune.deb"
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/opencode-desktop.deb"
   fi
-else
-  say "warning: could not resolve the opencode-rune release; skipping"
-fi
 
-# GitKraken has no apt repo; install the current .deb like update-dev-tools does
-if [ "$arch" = amd64 ]; then
-  curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o "$tmpdir/gitkraken.deb"
-  sudo dpkg -i "$tmpdir/gitkraken.deb"
+  # opencode-rune: OpenCode's Rust desktop client, distributed as a versioned
+  # .deb on GitHub releases with no apt repo, so root is needed.
+  if rune_release=$(dotfiles_opencode_rune_release); then
+    read -r _ rune_version rune_sha rune_url <<<"$rune_release"
+    rune_current=$(dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null || true)
+    if [ "$rune_current" = "$rune_version" ]; then
+      say "opencode-rune already at $rune_version"
+    else
+      curl -fsSL "$rune_url" -o "$tmpdir/opencode-rune.deb"
+      if [ -z "$rune_sha" ]; then
+        say "warning: opencode-rune checksum unavailable; continuing"
+      elif ! dotfiles_verify_sha256 "$tmpdir/opencode-rune.deb" "$rune_sha"; then
+        die "opencode-rune checksum mismatch"
+      fi
+      sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/opencode-rune.deb"
+    fi
+  else
+    say "warning: could not resolve the opencode-rune release; skipping"
+  fi
+
+  # GitKraken has no apt repo; install the current .deb like update-dev-tools does
+  if [ "$arch" = amd64 ]; then
+    curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o "$tmpdir/gitkraken.deb"
+    sudo dpkg -i "$tmpdir/gitkraken.deb"
+  fi
+  rm -rf "$tmpdir"
 fi
-rm -rf "$tmpdir"
 
 curl -fsSL https://herdr.dev/install.sh | sh
-curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+if [ "$only_cli" = 0 ]; then
+  curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+fi
 
 # herdr plugins: the CLI installs from GitHub, so a rerun is skipped for an
 # entry already present in `herdr plugin list`. A failed plugin is reported and
@@ -680,43 +727,47 @@ step="herdr rename config"
 install_tracked "$repo_dir/home/herdr-automatic-rename/config.sh" \
   "$HOME/.config/herdr-automatic-rename/config.sh" 644
 
-# WinBox: a zip from MikroTik, no package manager. The fragment owns the
-# download helpers so this install and update-user-tools share one code path.
-step=WinBox
+# WinBox, Ventoy, XStreamingDesktop, RSCode and OpenBot desktop are GUI apps,
+# skipped on a CLI-only machine. The fragment owns the download helpers so this
+# install and update-user-tools share one code path.
 # shellcheck source=bash/10-aliases.sh
 . "$repo_dir/bash/10-aliases.sh"
-if ! _uut_winbox_install_latest; then
-  say "warning: WinBox install failed; update-user-tools will retry it"
-fi
+if [ "$only_cli" = 0 ]; then
+  # WinBox: a zip from MikroTik, no package manager.
+  step=WinBox
+  if ! _uut_winbox_install_latest; then
+    say "warning: WinBox install failed; update-user-tools will retry it"
+  fi
 
-# Ventoy: a SourceForge tarball with the GUI and CLI, no package manager.
-step=Ventoy
-if ! _uut_ventoy_install_latest; then
-  say "warning: Ventoy install failed; update-user-tools will retry it"
-fi
+  # Ventoy: a SourceForge tarball with the GUI and CLI, no package manager.
+  step=Ventoy
+  if ! _uut_ventoy_install_latest; then
+    say "warning: Ventoy install failed; update-user-tools will retry it"
+  fi
 
-# XStreamingDesktop: a GitHub AppImage, also owned by update-user-tools.
-step=XStreamingDesktop
-if ! _uut_xstreaming_install_latest; then
-  say "warning: XStreaming install failed; update-user-tools will retry it"
-fi
+  # XStreamingDesktop: a GitHub AppImage, also owned by update-user-tools.
+  step=XStreamingDesktop
+  if ! _uut_xstreaming_install_latest; then
+    say "warning: XStreaming install failed; update-user-tools will retry it"
+  fi
 
-# RSCode: a GitHub AppImage, also owned by update-user-tools.
-step=RSCode
-if ! _uut_rscode_install_latest; then
-  say "warning: RSCode install failed; update-user-tools will retry it"
-fi
+  # RSCode: a GitHub AppImage, also owned by update-user-tools.
+  step=RSCode
+  if ! _uut_rscode_install_latest; then
+    say "warning: RSCode install failed; update-user-tools will retry it"
+  fi
 
-# OpenBot desktop: a GitHub AppImage, also owned by update-user-tools. It
-# writes its own launcher on first start; the AppArmor profile it needs on
-# Ubuntu 23.10+ is installed from the image before then.
-step="OpenBot desktop"
-sudo -v || say "warning: sudo is unavailable; the OpenBot AppArmor profile may not install"
-if ! _uut_openbot_install_latest; then
-  say "warning: OpenBot install failed; update-user-tools will retry it"
-fi
-if [ -x "$(dotfiles_openbot_desktop_app)" ]; then
-  dotfiles_state_tool openbot-desktop "$(dotfiles_openbot_version "$(dotfiles_openbot_desktop_app)")" || true
+  # OpenBot desktop: a GitHub AppImage, also owned by update-user-tools. It
+  # writes its own launcher on first start; the AppArmor profile it needs on
+  # Ubuntu 23.10+ is installed from the image before then.
+  step="OpenBot desktop"
+  sudo -v || say "warning: sudo is unavailable; the OpenBot AppArmor profile may not install"
+  if ! _uut_openbot_install_latest; then
+    say "warning: OpenBot install failed; update-user-tools will retry it"
+  fi
+  if [ -x "$(dotfiles_openbot_desktop_app)" ]; then
+    dotfiles_state_tool openbot-desktop "$(dotfiles_openbot_version "$(dotfiles_openbot_desktop_app)")" || true
+  fi
 fi
 
 # OpenBot server: opt-in, because it adds a boot-time service and about twenty
@@ -733,9 +784,11 @@ if [ "$openbot_server" = 1 ]; then
 fi
 
 # PIA VPN: an official .run installer, also owned by update-user-tools.
-step="PIA VPN"
-if ! _uut_pia_install_latest; then
-  say "warning: PIA install failed; update-user-tools will retry it"
+if [ "$only_cli" = 0 ]; then
+  step="PIA VPN"
+  if ! _uut_pia_install_latest; then
+    say "warning: PIA install failed; update-user-tools will retry it"
+  fi
 fi
 
 # PIA + Lerd: PIA's resolver and lerd both want 127.0.0.1:5300, and lerd's
@@ -743,7 +796,7 @@ fi
 # helper that re-asserts PIA's tunnel DNS, and pin the PIA zone in lerd's DNS
 # config so its API host is not lost to UDP DNS poisoning.
 step="PIA + Lerd DNS"
-if [ -x /opt/piavpn/bin/piactl ] &&
+if [ "$only_cli" = 0 ] && [ -x /opt/piavpn/bin/piactl ] &&
    { command -v lerd >/dev/null 2>&1 || [ -d "$HOME/.local/share/lerd" ]; }; then
   install_tracked "$repo_dir/bin/pia-dns-helper.sh" "$HOME/.local/bin/pia-dns-helper.sh" 755
   install_tracked "$repo_dir/systemd/user/pia-dns-helper.service" \

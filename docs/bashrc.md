@@ -48,10 +48,12 @@ Upgrades every developer tool installed on the machine and prints one row per to
 update-dev-tools            # summary only
 update-dev-tools -v         # full command output (--verbose works too)
 update-dev-tools --check    # report pending updates without changing anything
+update-dev-tools --all      # include GUI tools even on a --only-cli machine
 ```
 
 - Starts with a dim `==> update-dev-tools` title, so a chained run shows which step is executing.
 - Refuses to run as root: it updates tools under `$HOME`, and root would target `/root`.
+- Follows the install mode saved by `install.sh`: on a `--only-cli` machine the GUI rows (`opencode-gui`, `opencode-rune`, `herdr-app`, `gitkraken`, `zed`) print `· skipped (--only-cli)`. `--only-cli` forces that, `--all` turns it off for the run.
 - Missing tools are **skipped**: a tool whose command is absent prints `· skipped (not installed)` and the run continues.
 - Reinstallers that always download (bun, herdr app, zed, opencode desktop) only run when the published version is newer than the installed one.
 - `--check` prints `· up to date`, `↑ update available`, or `? check unavailable` and never downloads or installs. Tools without a separate latest-version endpoint cannot be checked this way.
@@ -150,6 +152,7 @@ Updates the user-facing apps that still live outside apt: WinBox, Ventoy, XStrea
 update-user-tools          # summary only; command output is hidden
 update-user-tools -v       # stream downloads and installs
 update-user-tools --check  # report pending WinBox/Ventoy/XStreaming/RSCode/PIA/OpenBot updates only
+update-user-tools --all    # include GUI apps even on a --only-cli machine
 ```
 
 ```
@@ -164,6 +167,7 @@ openbot-server                   · already latest (0.87.0)
 ```
 
 - Refuses to run as root.
+- Follows the install mode saved by `install.sh`: on a `--only-cli` machine every GUI app is skipped and only an installed OpenBot server is updated (and reported by `--check`). `--only-cli` forces that, `--all` turns it off for the run.
 - **WinBox**: distributed by MikroTik as a zip, manually unpacked into `~/Applications/WinBox`; there is no package manager. `install.sh` installs it when missing; this function updates an existing copy. The current version is read from `mikrotik.com/download/winbox` and remembered in `~/Applications/WinBox.version`. When it differs, the zip is downloaded and its binary compared by SHA-256 with the installed one: identical writes the marker, different replaces `WinBox` and `assets/`. Every run also rewrites the desktop entry, both `~/.local/share/applications/winbox.desktop` and the copy inside the install folder, so the paths always match the current location. User data in `~/.local/share/MikroTik/WinBox` is untouched. MikroTik publishes no checksum for the zip, so that download is HTTPS-only.
 - **Ventoy**: distributed as a SourceForge `ventoy-<version>-linux.tar.gz` containing the GUI and CLI, unpacked flat into `~/Applications/Ventoy`; there is no package manager. `install.sh` installs it on a fresh machine, and this function installs it when missing and updates it otherwise. The latest version and tarball URL come from the project's SourceForge RSS feed, and the download is verified against the release's `sha256.txt`. An update replaces the folder while preserving a `Ventoy2Disk.ini` fallback config; the GUI's normal settings live in `~/.config/ventoy`, and files on Ventoy USB drives are never touched. The installed version is read from `ventoy/version`. Every run rewrites the desktop entry, both `~/.local/share/applications/ventoy.desktop` and the copy inside the install folder, pointing at the architecture's `VentoyGUI.*` binary. The GUI requires root and re-launches itself through `pkexec`, so opening the entry asks for your password.
 - **XStreamingDesktop**: distributed as the AppImage on its GitHub release, installed in its own `~/Applications/XStreamingDesktop` folder as `XStreaming.AppImage` next to its icon, a `version` marker and a small `xstreaming` launcher (the updater and the desktop entry both rely on those names); there is no apt repository. `install.sh` installs it when missing, and this function installs it when missing and updates it otherwise; the version comes from the release tag, falling back to the public release page when the unauthenticated GitHub API quota is spent. The AppImage is unpacked only to read its 256px icon, which is written next to it as `xstreaming.png`. The launcher runs the AppImage with `--no-sandbox`, as the AppImage's own entry does, and sends stdout to `/dev/null`: the app logs from its main process, and a launcher that hands it a closed pipe otherwise kills it with an uncaught `EPIPE`. Stderr and the exit status go to `~/.cache/xstreaming/xstreaming.log`, rotated to `xstreaming.log.prev` on each launch, so a crash leaves its real error behind. Every run also rewrites `~/.local/share/applications/xstreaming.desktop`. Running an AppImage needs the FUSE 2 runtime, which `packages/apt.txt` installs as `libfuse2t64`. Nothing is written inside the AppImage, so settings live in the app's own config directory and survive updates.
@@ -184,11 +188,12 @@ Runs the four updaters in order: dotfiles, apt, developer tools, then user tools
 ```bash
 update-all                  # all four, quietly
 update-all -v               # all four, with full command output
+update-all --all            # all four, including GUI tools on a --only-cli machine
 ```
 
 - Every phase always runs, even if the previous one fails; the exit status is `1` if any failed.
 - Each phase prints its own title, so a chained run shows which step is executing.
-- `-v` is passed to all four.
+- `-v` is passed to all four; `--only-cli` and `--all` are passed to the two tool updaters.
 - Refuses to run as root.
 - If `update-dotfiles` pulls new fragments, the current shell keeps the old functions until a new shell is opened.
 

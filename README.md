@@ -39,6 +39,7 @@ dotfiles/
 ├── lib/                 shared state and backup helpers
 ├── profile/             login fragments, linked to ~/.profile.d
 ├── packages/apt.txt     apt packages install.sh installs
+├── packages/apt-gui.txt GUI packages install.sh --only-cli skips
 ├── packages/apt-remove.txt  apt packages install.sh purges
 ├── packages/herdr-plugins.txt  herdr plugins install.sh installs
 ├── packages/skills.txt  global AI/agent skills install.sh installs
@@ -64,7 +65,7 @@ git clone https://github.com/wilsenhc/dotfiles.git ~/dotfiles
 
 Any clone location works; the script resolves paths from its own directory.
 
-`install.sh --help` lists the flags; `--dry-run` prints the packages it would purge and exits without changing anything.
+`install.sh --help` lists the flags; `--dry-run` prints the packages it would purge and exits without changing anything. `--only-cli` is for headless machines such as Ubuntu Server: it skips every GUI application (desktop apps, AppImages, desktop-only vendor repositories) and installs only the CLI/TUI tools and services a terminal needs. Fonts and `notify-send` are kept, and `--with-openbot-server` still installs the headless OpenBot server when it is passed.
 
 `install.sh`:
 
@@ -82,6 +83,8 @@ Any clone location works; the script resolves paths from its own directory.
 
 `--with-openbot-server` also installs the self-hosted OpenBot server from the vendor installer. It adds a dedicated `openbot` system user (home `/var/lib/openbot`), about twenty apt packages, and a boot-time `openbot.service` that runs headless under Xvfb. The server keeps its own data and cannot read your home, so leave the flag off on machines that should only run the desktop app. Signing in is a manual step: `sudo openbot login`.
 
+The install mode is recorded in the state manifest (`~/.local/state/dotfiles/state.json`), so the updaters know whether the machine is CLI-only. On a `--only-cli` machine `update-all` skips the GUI tools; `--all` on an updater overrides that for one run, and `--only-cli` forces it on a full install.
+
 Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files are moved to `/var/backups/apt-sources/` as `<name>.bak-<timestamp>`, since apt warns about unknown extensions in `/etc/apt/sources.list.d/`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. It ends by printing the steps only you can run (sign-ins, the docker group) as one copy-paste block; `dotfiles post-install` prints it again at any time.
 
 ## Updating
@@ -93,7 +96,7 @@ update-all          # summary only
 update-all -v       # full command output
 ```
 
-It runs `update-dotfiles`, `update-apt-all`, `update-dev-tools` and `update-user-tools`, and each can also be run alone. `update-user-tools` covers WinBox, Ventoy, XStreamingDesktop, RSCode, PIA VPN, the OpenBot desktop app and an installed OpenBot server. See [docs/bashrc.md](docs/bashrc.md) for the per-tool behavior.
+It runs `update-dotfiles`, `update-apt-all`, `update-dev-tools` and `update-user-tools`, and each can also be run alone. `update-user-tools` covers WinBox, Ventoy, XStreamingDesktop, RSCode, PIA VPN, the OpenBot desktop app and an installed OpenBot server. `update-dev-tools` and `update-user-tools` accept `--only-cli` and `--all`: without one they follow the mode recorded by the installer, so a CLI-only machine never updates GUI apps. See [docs/bashrc.md](docs/bashrc.md) for the per-tool behavior.
 
 `dotfiles update-check` reports repository commits and tool updates without installing anything. The daily user timer runs it at 10:00, sends a desktop notification when something is pending, and logs to `~/.local/state/dotfiles/update-check.log`.
 
@@ -135,7 +138,7 @@ See [docs/bashrc.md](docs/bashrc.md) for what each one does and the tools it dep
 
 ## Third-party apps
 
-On Ubuntu, `install.sh` also registers these vendor repositories and installs their packages:
+On Ubuntu, `install.sh` also registers these vendor repositories and installs their packages. With `--only-cli` the GUI rows (everything except Docker, GitHub CLI and `cloudflared`) are skipped, including their repositories and signing keys:
 
 | Vendor | Apps |
 | --- | --- |
@@ -187,6 +190,8 @@ Not everything ships through apt. `install.sh` also installs:
 | Global AI/agent skills | `bunx skills add <source> -g -s '*' -y -a opencode` for every entry in `packages/skills.txt`; `-a claude-code` is added when Claude Code is installed. Skills named in `packages/skills-remove.txt` are removed, here and by `update-dev-tools` |
 
 Impeccable has its own installer because it registers the `/impeccable` command as well as the skill, so it is not in `packages/skills.txt`.
+
+With `--only-cli`, the GUI tools in this table are skipped: Zed, opencode desktop, opencode-rune, GitKraken, the herdr desktop app, WinBox, Ventoy, XStreamingDesktop, RSCode, OpenBot desktop and PIA VPN. herdr's CLI and plugins, opencode's CLI and every other terminal tool are still installed.
 
 PIA VPN publishes no apt repository. `install.sh` runs the official `.run` installer, which sets up the `/opt/piavpn` install and its systemd service; `update-user-tools` downloads and reruns a newer one over the existing install, keeping settings and account data. On machines with lerd, `install.sh` also installs the PIA DNS helper and pins the PIA API zone in lerd's DNS config (`~/.local/share/lerd/dnsmasq/`); see [docs/pia-lerd.md](docs/pia-lerd.md).
 

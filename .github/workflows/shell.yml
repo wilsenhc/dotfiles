@@ -17,3 +17,13 @@ jobs:
         run: |
           ./install.sh --help >/dev/null
           ./install.sh --dry-run | grep -q 'Dry run: no changes made.'
+          ./install.sh --only-cli --dry-run | grep -q 'Dry run: no changes made.'
+      - name: apt GUI list
+        run: |
+          missing=$(comm -13 \
+            <(grep -vE '^[[:space:]]*(#|$)' packages/apt.txt | sort) \
+            <(grep -vE '^[[:space:]]*(#|$)' packages/apt-gui.txt | sort))
+          if [ -n "$missing" ]; then
+            printf 'packages/apt-gui.txt names packages not in apt.txt:\n%s\n' "$missing"
+            exit 1
+          fi

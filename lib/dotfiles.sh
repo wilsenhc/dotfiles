@@ -186,6 +186,19 @@ dotfiles_state_last_run() {
     --arg name "$name" --arg now "$(dotfiles_now)"
 }
 
+# True when install.sh was run with --only-cli, so GUI applications are not
+# part of this machine. Recorded in the state manifest; DOTFILES_ONLY_CLI=1 or
+# =0 overrides it for one run (the updaters' --only-cli and --all options).
+dotfiles_only_cli() {
+  case ${DOTFILES_ONLY_CLI:-} in
+    1) return 0 ;;
+    0) return 1 ;;
+  esac
+  [ -r "$DOTFILES_STATE_FILE" ] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  [ "$(jq -r '.install.only_cli // false' "$DOTFILES_STATE_FILE" 2>/dev/null)" = true ]
+}
+
 # --- marker blocks ---------------------------------------------------------
 
 # Replace a marker block and keep everything outside it. With backup=1, back

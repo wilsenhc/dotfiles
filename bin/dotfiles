@@ -91,6 +91,8 @@ cmd_doctor() {
   elif _pia_present; then
     _row "pia vpn" "${red}missing (piavpn service inactive)${rst}"
     missing=1
+  elif dotfiles_only_cli; then
+    _row "pia vpn" "${dim}skipped (--only-cli)${rst}"
   else
     _row "pia vpn" "${dim}manual (install PIA)${rst}"
   fi
@@ -111,6 +113,8 @@ cmd_doctor() {
     openbot_desktop_version=
   if [ -n "$openbot_desktop_version" ]; then
     _row "openbot desktop" "${grn}ok ($openbot_desktop_version)${rst}"
+  elif dotfiles_only_cli; then
+    _row "openbot desktop" "${dim}skipped (--only-cli)${rst}"
   else
     _row "openbot desktop" "${red}missing (run install.sh)${rst}"
     missing=1
@@ -172,7 +176,9 @@ cmd_post_install() {
   cmds+=("dotfiles doctor")
 
   _ssh_ok || notes+=("add an SSH key under ~/.ssh")
-  if _pia_present && ! _pia_ok; then notes+=("sign in to PIA (desktop app)"); fi
+  if ! dotfiles_only_cli && _pia_present && ! _pia_ok; then
+    notes+=("sign in to PIA (desktop app)")
+  fi
 
   printf '\n%s==> post-install: paste this into a terminal%s\n\n' "$dim" "$rst"
   printf '%s\n' "${cmds[@]}"

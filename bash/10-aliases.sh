@@ -76,14 +76,24 @@ _udt_global_skills() {
 }
 
 # update-dev-tools: update every developer tool installed on this machine.
-# Usage: update-dev-tools [-v|--verbose|--check]
+# Usage: update-dev-tools [-v|--verbose] [--check] [--only-cli|--all]
 # Missing tools are reported as skipped; see docs/bashrc.md.
 update-dev-tools() {
-  local verbose=0 check=0
-  case "${1:-}" in
-    -v|--verbose) verbose=1 ;;
-    --check) check=1 ;;
-  esac
+  local verbose=0 check=0 only_cli=
+  while [ "$#" -gt 0 ]; do
+    case $1 in
+      -v|--verbose) verbose=1 ;;
+      --check) check=1 ;;
+      --only-cli) only_cli=1 ;;
+      --all) only_cli=0 ;;
+      *) printf 'update-dev-tools: unknown option %s\n' "$1" >&2; return 1 ;;
+    esac
+    shift
+  done
+  # The saved install mode is the default; --only-cli/--all override it here.
+  if [ -z "$only_cli" ]; then
+    if dotfiles_only_cli; then only_cli=1; else only_cli=0; fi
+  fi
 
   if [ "$(id -u)" -eq 0 ]; then
     printf 'update-dev-tools: run as your user, not root (it updates tools under %s)\n' "$HOME" >&2
@@ -163,6 +173,14 @@ update-dev-tools() {
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
+    case $tool in
+      opencode-gui|opencode-rune|herdr-app|gitkraken|zed)
+        if [ "$only_cli" = 1 ]; then
+          printf '%-32s %s· skipped (--only-cli)%s\n' "$label" "$dim" "$rst"
+          continue
+        fi
+        ;;
+    esac
     if ! _udt_present "$tool"; then
       if [ "$verbose" = 1 ]; then
         printf '\n%s==> %s%s\n' "$dim" "$label" "$rst"
@@ -1273,13 +1291,35 @@ _uut_openbot_server_install_latest() {
 }
 
 # internal: report pending user-tool updates without changing anything.
+# $1 is 1 for a CLI-only install, where every item but the headless OpenBot
+# server is a GUI app.
 _uut_check() {
+  local only_cli=${1:-0}
   local zip latest current release
   local ventoy_latest ventoy_current
   local xs_latest xs_current
   local rs_latest rs_current
   local pia_latest pia_url pia_current
   local ob_release ob_latest ob_current
+
+  if [ "$only_cli" = 1 ]; then
+    if ! dotfiles_openbot_server_installed; then
+      printf '%-32s %s· skipped (not installed)%s\n' openbot-server "$dim" "$rst"
+    else
+      local srv_release srv_latest srv_current
+      srv_release=$(_uut_openbot_release 2>/dev/null) || srv_release=
+      srv_latest=${srv_release%% *}
+      srv_current=$(dotfiles_openbot_server_version) || srv_current=
+      if [ -z "$srv_latest" ] || [ -z "$srv_current" ]; then
+        printf '%-32s %s? check unavailable%s\n' openbot-server "$dim" "$rst"
+      elif ! dpkg --compare-versions "$srv_latest" gt "$srv_current"; then
+        printf '%-32s %s· up to date (%s)%s\n' openbot-server "$dim" "$srv_current" "$rst"
+      else
+        printf '%-32s %s↑ update available (%s => %s)%s\n' openbot-server "$grn" "$srv_current" "$srv_latest" "$rst"
+      fi
+    fi
+    return 0
+  fi
 
   ob_release=$(_uut_openbot_release 2>/dev/null) || ob_release=
   ob_latest=${ob_release%% *}
@@ -1400,14 +1440,58 @@ _uut_check() {
   fi
 }
 
+# internal: update an installed OpenBot server. The vendor CLI owns the staged
+# release and the restart. $1 is the log directory, $2 the "<version> ..."
+# release string. Called by update-user-tools, which provides _uut_run and the
+# color variables. Returns 1 when the update failed.
+_uut_openbot_server_update() {
+  local logdir=$1 ob_release=$2
+  local ob_srv_current ob_srv_latest ob_srv_after
+  if ! dotfiles_openbot_server_installed; then
+    printf '%-32s %s· skipped (not installed)%s\n' openbot-server "$dim" "$rst"
+    return 0
+  fi
+  ob_srv_current=$(dotfiles_openbot_server_version) || ob_srv_current=
+  ob_srv_latest=${ob_release%% *}
+  if [ -z "$ob_srv_current" ] || [ -z "$ob_srv_latest" ]; then
+    printf '%-32s %s? check unavailable%s\n' openbot-server "$dim" "$rst"
+  elif ! dpkg --compare-versions "$ob_srv_latest" gt "$ob_srv_current"; then
+    printf '%-32s %s· already latest (%s)%s\n' openbot-server "$dim" "$ob_srv_current" "$rst"
+  elif ! sudo -v; then
+    printf '%-32s %sx failed (sudo authentication)%s\n' openbot-server "$red" "$rst"
+    return 1
+  elif _uut_run openbot-server sudo -n openbot update; then
+    ob_srv_after=$(dotfiles_openbot_server_version) || ob_srv_after=$ob_srv_current
+    if [ "$ob_srv_after" = "$ob_srv_current" ]; then
+      printf '%-32s %s· already latest (%s)%s\n' openbot-server "$dim" "$ob_srv_current" "$rst"
+    else
+      printf '%-32s %s↑ updated %s => %s%s\n' openbot-server "$grn" "$ob_srv_current" "$ob_srv_after" "$rst"
+    fi
+  else
+    printf '%-32s %sx failed (update)%s\n' openbot-server "$red" "$rst"
+    return 1
+  fi
+  dotfiles_state_tool openbot-server "$(dotfiles_openbot_server_version)" || true
+}
+
 # update-user-tools: update the user-facing apps that live outside apt.
-# Usage: update-user-tools [-v|--verbose|--check]
+# Usage: update-user-tools [-v|--verbose] [--check] [--only-cli|--all]
 update-user-tools() {
-  local verbose=0 check=0
-  case "${1:-}" in
-    -v|--verbose) verbose=1 ;;
-    --check) check=1 ;;
-  esac
+  local verbose=0 check=0 only_cli=
+  while [ "$#" -gt 0 ]; do
+    case $1 in
+      -v|--verbose) verbose=1 ;;
+      --check) check=1 ;;
+      --only-cli) only_cli=1 ;;
+      --all) only_cli=0 ;;
+      *) printf 'update-user-tools: unknown option %s\n' "$1" >&2; return 1 ;;
+    esac
+    shift
+  done
+  # The saved install mode is the default; --only-cli/--all override it here.
+  if [ -z "$only_cli" ]; then
+    if dotfiles_only_cli; then only_cli=1; else only_cli=0; fi
+  fi
 
   if [ "$(id -u)" -eq 0 ]; then
     printf 'update-user-tools: run as your user, not root (it updates files under %s)\n' "$HOME" >&2
@@ -1421,7 +1505,7 @@ update-user-tools() {
 
   if [ "$check" = 1 ]; then
     printf '\n%s==> update-user-tools --check%s\n' "$dim" "$rst"
-    _uut_check
+    _uut_check "$only_cli"
     return 0
   fi
 
@@ -1446,6 +1530,23 @@ update-user-tools() {
     fi
     return "$rc"
   }
+
+  # Every remaining item is a GUI app, so a CLI-only machine updates only the
+  # headless OpenBot server.
+  if [ "$only_cli" = 1 ]; then
+    local ob_release=
+    if dotfiles_openbot_server_installed; then
+      ob_release=$(_uut_openbot_release 2>/dev/null) || ob_release=
+    fi
+    _uut_openbot_server_update "$logdir" "$ob_release" || failed=1
+    dotfiles_state_last_run update-user-tools || true
+    if [ "$failed" = 1 ]; then
+      printf '\n%slogs: %s%s\n' "$dim" "$logdir" "$rst"
+      return 1
+    fi
+    rm -rf "$logdir"
+    return 0
+  fi
 
   # --- WinBox: a zip from MikroTik, no package manager, no checksum ---
   local wb_dir="$HOME/Applications/WinBox"
@@ -1702,34 +1803,7 @@ update-user-tools() {
   fi
 
   # --- OpenBot server: the vendor CLI owns the staged release and the restart ---
-  local ob_srv_current ob_srv_latest ob_srv_after
-  if ! dotfiles_openbot_server_installed; then
-    printf '%-32s %s· skipped (not installed)%s\n' openbot-server "$dim" "$rst"
-  else
-    ob_srv_current=$(dotfiles_openbot_server_version) || ob_srv_current=
-    read -r ob_srv_latest _ _ <<<"$ob_release"
-    if [ -z "$ob_srv_current" ] || [ -z "$ob_srv_latest" ]; then
-      printf '%-32s %s? check unavailable%s\n' openbot-server "$dim" "$rst"
-    elif ! dpkg --compare-versions "$ob_srv_latest" gt "$ob_srv_current"; then
-      printf '%-32s %s· already latest (%s)%s\n' openbot-server "$dim" "$ob_srv_current" "$rst"
-    elif ! sudo -v; then
-      printf '%-32s %sx failed (sudo authentication)%s\n' openbot-server "$red" "$rst"
-      failed=1
-    elif _uut_run openbot-server sudo -n openbot update; then
-      ob_srv_after=$(dotfiles_openbot_server_version) || ob_srv_after=$ob_srv_current
-      if [ "$ob_srv_after" = "$ob_srv_current" ]; then
-        printf '%-32s %s· already latest (%s)%s\n' openbot-server "$dim" "$ob_srv_current" "$rst"
-      else
-        printf '%-32s %s↑ updated %s => %s%s\n' openbot-server "$grn" "$ob_srv_current" "$ob_srv_after" "$rst"
-      fi
-    else
-      printf '%-32s %sx failed (update)%s\n' openbot-server "$red" "$rst"
-      failed=1
-    fi
-  fi
-  if dotfiles_openbot_server_installed; then
-    dotfiles_state_tool openbot-server "$(dotfiles_openbot_server_version)" || true
-  fi
+  _uut_openbot_server_update "$logdir" "$ob_release" || failed=1
 
   dotfiles_state_last_run update-user-tools || true
   if [ "$failed" = 1 ]; then
@@ -1804,28 +1878,29 @@ update-dotfiles() {
 }
 
 # update-all: dotfiles first, then the apt upgrade, developer tools and user tools.
-# Usage: update-all [-v|--verbose]
+# Usage: update-all [-v|--verbose] [--only-cli|--all]
 # Every phase runs even if the previous one fails; exit status is non-zero if any did.
 update-all() {
-  local verbose=0
-  case "${1:-}" in -v|--verbose) verbose=1 ;; esac
+  local verbose=0 mode_args=()
+  while [ "$#" -gt 0 ]; do
+    case $1 in
+      -v|--verbose) verbose=1 ;;
+      --only-cli|--all) mode_args+=("$1") ;;
+      *) printf 'update-all: unknown option %s\n' "$1" >&2; return 1 ;;
+    esac
+    shift
+  done
 
   if [ "$(id -u)" -eq 0 ]; then
     printf 'update-all: run as your user, not root (it updates your home and apt)\n' >&2
     return 1
   fi
 
-  local rc=0
-  if [ "$verbose" = 1 ]; then
-    update-dotfiles -v || rc=1
-    update-apt-all -v || rc=1
-    update-dev-tools -v || rc=1
-    update-user-tools -v || rc=1
-  else
-    update-dotfiles || rc=1
-    update-apt-all || rc=1
-    update-dev-tools || rc=1
-    update-user-tools || rc=1
-  fi
+  local rc=0 args=()
+  if [ "$verbose" = 1 ]; then args+=(-v); fi
+  update-dotfiles "${args[@]}" || rc=1
+  update-apt-all "${args[@]}" || rc=1
+  update-dev-tools "${args[@]}" "${mode_args[@]}" || rc=1
+  update-user-tools "${args[@]}" "${mode_args[@]}" || rc=1
   return "$rc"
 }

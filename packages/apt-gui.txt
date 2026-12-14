@@ -1,0 +1,20 @@
+# GUI packages from apt.txt that install.sh --only-cli skips.
+# One per line; comments and blank lines ignored. A GUI app added to apt.txt
+# belongs here too. Packages not listed here (fonts, notify-send, iptables,
+# psmisc, libatomic1) are installed in both modes.
+
+# user apps
+vlc
+gnome-tweaks
+ubuntu-restricted-addons
+
+# AppImage runtimes, only needed by the GUI AppImages
+libfuse2t64
+fuse3
+
+# PIA VPN desktop dependencies (skipped with PIA)
+libxkbcommon-x11-0
+libnl-3-200
+libnl-route-3-200
+libnl-genl-3-200
+xterm
