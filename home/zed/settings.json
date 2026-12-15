@@ -1,0 +1,84 @@
+// Zed settings
+//
+// For information on how to configure Zed, see the Zed
+// documentation: https://zed.dev/docs/configuring-zed
+//
+// To see all of Zed's default settings without changing your
+// custom settings, run `zed: open default settings` from the
+// command palette (cmd-shift-p / ctrl-shift-p)
+{
+  "restore_on_startup": "launchpad",
+  "when_closing_with_no_tabs": "close_window",
+  "on_new_window": "readme",
+  "on_last_window_closed": "quit_app",
+  "cli_default_open_behavior": "existing_window",
+  "proxy": "",
+  "terminal": {
+    "font_size": 14.0,
+    "shell": "system"
+  },
+  "agent_ui_font_size": 16.0,
+  "buffer_line_height": "comfortable",
+  "disable_ai": true,
+  "git": {
+    "date_format": "locale",
+    "diff_base": "head"
+  },
+  "project_panel": {
+    "dock": "right"
+  },
+  "outline_panel": {
+    "dock": "right"
+  },
+  "collaboration_panel": {
+    "dock": "right"
+  },
+  "agent": {
+    "threads_sidebar": {
+      "position": "right"
+    },
+    "dock": "right",
+    "favorite_models": [],
+    "model_parameters": []
+  },
+  "git_panel": {
+    "dock": "right"
+  },
+  "diff_view_style": "unified",
+  "session": {
+    "trust_all_worktrees": false
+  },
+  "preview_tabs": {
+    "enabled": false
+  },
+  "tabs": {
+    "close_position": "left"
+  },
+  "sticky_scroll": {
+    "enabled": true
+  },
+  "minimap": {
+    "show": "never"
+  },
+  "autosave": "on_focus_change",
+  "buffer_font_fallbacks": [
+    "Consolas",
+    "Courier New",
+    "monospace"
+  ],
+  "buffer_font_family": "Fira Code",
+  "colorize_brackets": true,
+  "linked_edits": true,
+  "show_whitespaces": "boundary",
+  "show_edit_predictions": true,
+  "line_ending": "prefer_lf",
+  "ensure_final_newline_on_save": true,
+  "wrap_guides": [
+    130
+  ],
+  "icon_theme": "Material Icon Theme",
+  "base_keymap": "VSCode",
+  "ui_font_size": 16.0,
+  "buffer_font_size": 14.0,
+  "theme": "GitHub Dark Dimmed",
+}

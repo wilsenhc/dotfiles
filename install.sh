@@ -254,6 +254,31 @@ say "~/.gitconfig includes $repo_dir/home/gitconfig"
 dotfiles_state_file "$gitconfig" "home/gitconfig" include-block \
   "$(dotfiles_sha256 "$repo_dir/home/gitconfig")" "${DOTFILES_BACKUP_SET:-}" "$gitconfig_existed" 1 || true
 
+# --- ~/.config/zed ---------------------------------------------------------
+step="Zed configs"
+zed_config_dir="$HOME/.config/zed"
+mkdir -p "$zed_config_dir"
+for zed_source in "$repo_dir"/home/zed/*; do
+  [ -e "$zed_source" ] || continue
+  zed_target="$zed_config_dir/${zed_source##*/}"
+  zed_existed=1
+  if [ -L "$zed_target" ] && [ "$(readlink -f "$zed_target")" = "$(readlink -f "$zed_source")" ]; then
+    say "$zed_target already points at $zed_source"
+  else
+    if [ -L "$zed_target" ] || [ -e "$zed_target" ]; then
+      dotfiles_backup_file "$zed_target" 1
+      rm -rf "$zed_target"
+    else
+      zed_existed=0
+      dotfiles_backup_missing "$zed_target" 1
+    fi
+    ln -s "$zed_source" "$zed_target"
+    say "linked $zed_target -> $zed_source"
+  fi
+  dotfiles_state_file "$zed_target" "home/zed/${zed_source##*/}" symlink "" \
+    "${DOTFILES_BACKUP_SET:-}" "$zed_existed" 1 || true
+done
+
 # --- retired ~/.bash_aliases -----------------------------------------------
 step="~/.bash_aliases"
 aliases="$HOME/.bash_aliases"

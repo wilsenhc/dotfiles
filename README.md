@@ -14,7 +14,7 @@ Implemented:
 
 - apt package installation and removal, plus the vendor repositories listed below
 - shell fragments loaded from `~/.bashrc.d`, with aliases and the update commands
-- Git config, login environment, host-local `.local` includes, and OpenCode config snapshots
+- Git config, login environment, host-local `.local` includes, OpenCode config snapshots, and Zed settings
 - backup sets, state manifest, `dotfiles doctor`, restore, and the daily update check
 - non-apt developer/user tools, OpenBot (desktop, plus a server with `--with-openbot-server`), global AI skills, and the PIA + lerd DNS helper
 - best-effort checksum verification and CI for ShellCheck and installer flags
@@ -23,9 +23,9 @@ Not managed by this repository yet:
 
 - SSH configuration (intentionally left manual)
 - prompt, history and completion customization
-- editor and application configs such as VS Code, Ghostty and tmux
+- other editor and application configs such as VS Code, Ghostty and tmux
 - credential stores and secrets
-- a general linker for arbitrary application configs (only Git, profile and OpenCode are managed)
+- a general linker for arbitrary application configs (only Git, profile, OpenCode and Zed are managed)
 - unattended autoinstall and full checksum coverage for every vendor
 
 ## Layout
@@ -35,7 +35,7 @@ dotfiles/
 ├── install.sh           applies this repository to the current machine
 ├── bash/                shell fragments, linked to ~/.bashrc.d
 ├── bin/                 dotfiles CLI and helpers installed into ~/.local/bin
-├── home/                managed config files (Git)
+├── home/                managed config files (Git, herdr, Zed)
 ├── lib/                 shared state and backup helpers
 ├── profile/             login fragments, linked to ~/.profile.d
 ├── packages/apt.txt     apt packages install.sh installs

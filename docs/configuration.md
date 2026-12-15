@@ -71,3 +71,12 @@ Because the snapshot has no credentials, restoring it would silently lose access
 ## herdr
 
 `install.sh` installs `home/herdr-automatic-rename/config.sh` as `~/.config/herdr-automatic-rename/config.sh`, the settings file the `herdr-automatic-rename` plugin reads. It keeps one tab number in `[3] lazygit` form, names each tab after its program's real name (agent tabs read `claude`, `opencode`, `codex`) rather than the task or session topic, and stops directory/branch context and sidebar topics. The plugin's full option list is `config.example.sh` in its checkout under `~/.config/herdr/plugins/`; host-specific additions belong in that copied file, which the next `install.sh` run backs up as a differing target.
+
+## Zed
+
+`install.sh` symlinks every file in `home/zed/` into `~/.config/zed/`, so the settings Zed writes are the ones in the repository:
+
+- tracked: `settings.json`; drop `keymap.json`, `tasks.json`, `snippets/` or `themes/` into `home/zed/` and the next run links them too
+- not tracked: Zed's state (`db/`, `conversations/`, `logs/`) and installed extensions under `~/.local/share/zed/extensions/`
+
+Zed has no include mechanism, so machine-specific values have to live in the same `settings.json`; keep them out when possible. Extensions can be declared in the file with `auto_install_extensions` instead of syncing the extensions directory.
