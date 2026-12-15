@@ -100,8 +100,9 @@ Verification is best-effort because publishers differ:
 | GitKraken | no publisher checksum found |
 | Zed | no publisher checksum; the installer downloads over HTTPS |
 | RSCode | no publisher checksum for the AppImage; GitHub serves it over HTTPS |
+| Obsidian | no publisher checksum for the AppImage; GitHub serves it over HTTPS |
 
-A checksum mismatch stops that install or update. An unavailable checksum prints a warning and continues. PIA, GitKraken, XStreamingDesktop, Zed, RSCode and nvm are therefore HTTPS-only and documented as such.
+A checksum mismatch stops that install or update. An unavailable checksum prints a warning and continues. PIA, GitKraken, XStreamingDesktop, Zed, RSCode, Obsidian and nvm are therefore HTTPS-only and documented as such.
 
 ## Versioning
 

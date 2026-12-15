@@ -1013,6 +1013,133 @@ _uut_rscode_install_latest() {
   printf 'rscode installed (%s)\n' "$version"
 }
 
+# internal: latest Obsidian release for this architecture, as "<version> <url>"
+# for its AppImage. The GitHub API allows 60 unauthenticated calls an hour per
+# address, so the release page is the fallback, and it carries the same tag.
+_uut_obsidian_release() {
+  local arch body tag suffix=
+  arch=$(dpkg --print-architecture 2>/dev/null) || arch=amd64
+  case $arch in
+    amd64) ;;
+    arm64) suffix=-arm64 ;;
+    *) return 1 ;;
+  esac
+  body=$(curl -fsSL --max-time 20 \
+    https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest 2>/dev/null) || body=
+  if [ -z "$body" ]; then
+    body=$(curl -fsSL --max-time 20 \
+      https://github.com/obsidianmd/obsidian-releases/releases/latest 2>/dev/null) || {
+      printf 'obsidian: could not reach the GitHub API or the release page\n' >&2
+      return 1
+    }
+  fi
+
+  tag=$(printf '%s' "$body" |
+    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+  if [ -z "$tag" ]; then
+    tag=$(printf '%s' "$body" |
+      grep -oE '/obsidianmd/obsidian-releases/releases/tag/[^"/]+' | head -n1)
+    tag=${tag##*/}
+  fi
+  if [ -z "$tag" ]; then
+    printf 'obsidian: release lookup found no tag\n' >&2
+    return 1
+  fi
+  # The release names each AppImage after the tag without its v, e.g.
+  # Obsidian-1.15.1.AppImage or Obsidian-1.15.1-arm64.AppImage.
+  printf '%s %s\n' "${tag#v}" \
+    "https://github.com/obsidianmd/obsidian-releases/releases/download/$tag/Obsidian-${tag#v}${suffix}.AppImage"
+}
+
+# internal: download the Obsidian AppImage.
+# Usage: _uut_obsidian_fetch <url> <work dir>
+_uut_obsidian_fetch() {
+  local url=$1 dir=$2
+  mkdir -p "$dir" || return 1
+  curl -fsSL --max-time 900 "$url" -o "$dir/Obsidian.AppImage" || return 1
+  chmod +x "$dir/Obsidian.AppImage" || return 1
+}
+
+# internal: extract Obsidian's icon from the AppImage.
+# Usage: _uut_obsidian_icon <appimage> <work dir> <install dir>
+_uut_obsidian_icon() {
+  local app=$1 work=$2 dir=$3 icon
+  # obsidian.png at the image root is a symlink into usr/share/icons, so the
+  # hicolor icons are extracted directly; the largest one becomes the icon.
+  ( cd "$work" && "$app" --appimage-extract 'usr/share/icons/hicolor/*/apps/obsidian.png' >/dev/null 2>&1 ) || return 1
+  icon=$(find "$work/squashfs-root/usr/share/icons/hicolor" -path '*apps/obsidian.png' -type f 2>/dev/null | sort -V | tail -n1)
+  [ -n "$icon" ] || return 1
+  install -D -m 644 "$icon" "$dir/obsidian.png"
+}
+
+# internal: (re)write Obsidian's desktop entry.
+# Usage: _uut_obsidian_desktop <install dir>
+_uut_obsidian_desktop() {
+  local dir=$1 entry="$HOME/.local/share/applications/obsidian.desktop"
+  mkdir -p "${entry%/*}" || return 1
+  {
+    printf '[Desktop Entry]\n'
+    printf 'Name=Obsidian\n'
+    printf 'Comment=Knowledge base and markdown notes\n'
+    printf 'Exec=%s/Obsidian.AppImage --no-sandbox %%U\n' "$dir"
+    printf 'Icon=%s/obsidian.png\n' "$dir"
+    printf 'Terminal=false\n'
+    printf 'Type=Application\n'
+    printf 'StartupWMClass=md.obsidian.Obsidian\n'
+    printf 'Categories=Office;\n'
+    printf 'MimeType=application/pdf;text/markdown;application/x-obsidian-canvas;application/x-obsidian-base;x-scheme-handler/obsidian;\n'
+  } > "$entry" || return 1
+}
+
+# internal: replace the AppImage and its icon, and rewrite the desktop entry.
+# Usage: _uut_obsidian_install <work dir> <install dir> <version> <marker>
+_uut_obsidian_install() {
+  local work=$1 dir=$2 version=$3 marker=$4
+  mkdir -p "$dir" || return 1
+  install -m 755 "$work/Obsidian.AppImage" "$dir/Obsidian.AppImage.new" || return 1
+  mv -f "$dir/Obsidian.AppImage.new" "$dir/Obsidian.AppImage" || return 1
+  _uut_obsidian_icon "$dir/Obsidian.AppImage" "$work" "$dir" || true
+  printf '%s\n' "$version" > "$marker" || return 1
+  _uut_obsidian_desktop "$dir" || return 1
+}
+
+# internal: download and install one release, cleaning the work tree.
+# Usage: _uut_obsidian_update <version> <url> <install dir> <marker>
+_uut_obsidian_update() {
+  local version=$1 url=$2 dir=$3 marker=$4 tmp rc=1
+  tmp=$(mktemp -d) || return 1
+  if _uut_obsidian_fetch "$url" "$tmp" &&
+     _uut_obsidian_install "$tmp" "$dir" "$version" "$marker"; then
+    rc=0
+  fi
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+# internal: install Obsidian when it is missing; update-user-tools installs and
+# updates it. Called by install.sh.
+_uut_obsidian_install_latest() {
+  local dir="$HOME/Applications/Obsidian"
+  local marker="$dir/version"
+  local release version url current
+
+  if [ -x "$dir/Obsidian.AppImage" ]; then
+    current=$(cat "$marker" 2>/dev/null) || current=
+    printf 'obsidian already installed%s\n' "${current:+ ($current)}"
+    _uut_obsidian_desktop "$dir" || true
+    return 0
+  fi
+
+  release=$(_uut_obsidian_release) || return 1
+  read -r version url <<<"$release"
+  if [ -z "$version" ] || [ -z "$url" ]; then
+    printf 'obsidian: release lookup found no version or AppImage URL\n' >&2
+    return 1
+  fi
+  _uut_obsidian_update "$version" "$url" "$dir" "$marker" || return 1
+  printf 'obsidian installed (%s)\n' "$version"
+}
+
 # internal: current PIA release for this architecture, as "<version> <url>".
 # PIA has no apt repo: the official installer is a makeself .run, and the
 # release body carries its versioned download URL.
@@ -1299,6 +1426,7 @@ _uut_check() {
   local ventoy_latest ventoy_current
   local xs_latest xs_current
   local rs_latest rs_current
+  local od_latest od_current
   local pia_latest pia_url pia_current
   local ob_release ob_latest ob_current
 
@@ -1391,6 +1519,24 @@ _uut_check() {
         printf '%-32s %s· up to date (%s)%s\n' rscode "$dim" "$rs_current" "$rst"
       else
         printf '%-32s %s↑ update available (%s => %s)%s\n' rscode "$grn" "$rs_current" "$rs_latest" "$rst"
+      fi
+    fi
+  fi
+
+  if [ ! -x "$HOME/Applications/Obsidian/Obsidian.AppImage" ]; then
+    printf '%-32s %s· skipped (not installed)%s\n' obsidian "$dim" "$rst"
+  else
+    od_current=$(cat "$HOME/Applications/Obsidian/version" 2>/dev/null)
+    if ! release=$(_uut_obsidian_release 2>/dev/null); then
+      printf '%-32s %s? check unavailable%s\n' obsidian "$dim" "$rst"
+    else
+      read -r od_latest _ <<<"$release"
+      if [ -z "$od_current" ] || [ -z "$od_latest" ]; then
+        printf '%-32s %s? check unavailable%s\n' obsidian "$dim" "$rst"
+      elif ! dpkg --compare-versions "$od_latest" gt "$od_current"; then
+        printf '%-32s %s· up to date (%s)%s\n' obsidian "$dim" "$od_current" "$rst"
+      else
+        printf '%-32s %s↑ update available (%s => %s)%s\n' obsidian "$grn" "$od_current" "$od_latest" "$rst"
       fi
     fi
   fi
@@ -1719,6 +1865,44 @@ update-user-tools() {
   fi
   if [ -x "$rs_dir/RSCode.AppImage" ]; then
     dotfiles_state_tool rscode "$(cat "$rs_marker" 2>/dev/null)" || true
+  fi
+
+  # --- Obsidian: a GitHub release AppImage, no apt repo ---
+  local od_dir="$HOME/Applications/Obsidian"
+  local od_marker="$od_dir/version"
+  local od_current od_release od_latest od_url
+  od_current=$(cat "$od_marker" 2>/dev/null) || od_current=
+  if ! od_release=$(_uut_obsidian_release 2>"$logdir/obsidian.log"); then
+    printf '%-32s %sx failed (release lookup)%s\n' obsidian "$red" "$rst"
+    failed=1
+  else
+    read -r od_latest od_url <<<"$od_release"
+    if [ -z "$od_latest" ] || [ -z "$od_url" ]; then
+      printf '%-32s %sx failed (version)%s\n' obsidian "$red" "$rst"
+      failed=1
+    elif [ ! -x "$od_dir/Obsidian.AppImage" ]; then
+      if _uut_run obsidian _uut_obsidian_update "$od_latest" "$od_url" "$od_dir" "$od_marker"; then
+        printf '%-32s %s+ installed (%s)%s\n' obsidian "$grn" "$od_latest" "$rst"
+      else
+        printf '%-32s %sx failed (install)%s\n' obsidian "$red" "$rst"
+        failed=1
+      fi
+    elif [ -n "$od_current" ] && ! dpkg --compare-versions "$od_latest" gt "$od_current"; then
+      if _uut_obsidian_desktop "$od_dir"; then
+        printf '%-32s %s· already latest (%s)%s\n' obsidian "$dim" "$od_current" "$rst"
+      else
+        printf '%-32s %sx failed (desktop entry)%s\n' obsidian "$red" "$rst"
+        failed=1
+      fi
+    elif _uut_run obsidian _uut_obsidian_update "$od_latest" "$od_url" "$od_dir" "$od_marker"; then
+      printf '%-32s %s↑ updated %s => %s%s\n' obsidian "$grn" "$od_current" "$od_latest" "$rst"
+    else
+      printf '%-32s %sx failed (update)%s\n' obsidian "$red" "$rst"
+      failed=1
+    fi
+  fi
+  if [ -x "$od_dir/Obsidian.AppImage" ]; then
+    dotfiles_state_tool obsidian "$(cat "$od_marker" 2>/dev/null)" || true
   fi
 
   # --- PIA VPN: official .run installer, no apt repo, needs root ---

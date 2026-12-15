@@ -757,6 +757,12 @@ if [ "$only_cli" = 0 ]; then
     say "warning: RSCode install failed; update-user-tools will retry it"
   fi
 
+  # Obsidian: a GitHub AppImage, also owned by update-user-tools.
+  step=Obsidian
+  if ! _uut_obsidian_install_latest; then
+    say "warning: Obsidian install failed; update-user-tools will retry it"
+  fi
+
   # OpenBot desktop: a GitHub AppImage, also owned by update-user-tools. It
   # writes its own launcher on first start; the AppArmor profile it needs on
   # Ubuntu 23.10+ is installed from the image before then.
