@@ -37,4 +37,5 @@ libnl-genl-3-200
 iptables
 psmisc
 libatomic1
+libopengl0
 xterm
