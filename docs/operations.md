@@ -98,11 +98,13 @@ Verification is best-effort because publishers differ:
 | nvm | signed Git tag, but the installer script itself is not verified |
 | PIA VPN | no publisher checksum; the makeself archive only self-checks its MD5 |
 | GitKraken | no publisher checksum found |
+| Bitwarden | no publisher checksum; the GitHub `.deb` is served over HTTPS |
+| ttt | no publisher checksum; GitHub serves the binary over HTTPS |
 | Zed | no publisher checksum; the installer downloads over HTTPS |
 | RSCode | no publisher checksum for the AppImage; GitHub serves it over HTTPS |
 | Obsidian | no publisher checksum for the AppImage; GitHub serves it over HTTPS |
 
-A checksum mismatch stops that install or update. An unavailable checksum prints a warning and continues. PIA, GitKraken, XStreamingDesktop, Zed, RSCode, Obsidian and nvm are therefore HTTPS-only and documented as such.
+A checksum mismatch stops that install or update. An unavailable checksum prints a warning and continues. PIA, GitKraken, Bitwarden, ttt, XStreamingDesktop, Zed, RSCode, Obsidian and nvm are therefore HTTPS-only and documented as such.
 
 ## Versioning
 

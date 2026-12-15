@@ -89,6 +89,21 @@ dotfiles_opencode_rune_release() {
   printf '%s %s %s %s\n' "$tag" "$version" "${sha#sha256:}" "$url"
 }
 
+# Print the latest Bitwarden desktop release as "<version> <amd64 .deb url>".
+# The desktop app has no apt repo and no stable download URL: its .deb is a
+# GitHub release asset named after the version. The newest release in the
+# repository is often the web or CLI app, so the desktop-v tags are filtered.
+dotfiles_bitwarden_release() {
+  local json tag
+  json=$(curl -fsSL --max-time 20 \
+    'https://api.github.com/repos/bitwarden/clients/releases?per_page=100' 2>/dev/null) || return 1
+  tag=$(printf '%s' "$json" |
+    jq -r '[.[] | select(.tag_name | startswith("desktop-v"))][0].tag_name // empty' 2>/dev/null) || return 1
+  [ -n "$tag" ] || return 1
+  printf '%s %s\n' "${tag#desktop-v}" \
+    "https://github.com/bitwarden/clients/releases/download/$tag/bit-Bitwarden-${tag#desktop-v}-amd64.deb"
+}
+
 # --- OpenBot ---------------------------------------------------------------
 
 # The desktop app is one AppImage; its own updater and update-user-tools both

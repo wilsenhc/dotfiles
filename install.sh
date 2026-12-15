@@ -320,8 +320,8 @@ else
 fi
 
 # --- third-party repositories and apps -------------------------------------
-# Repo-backed apps from the external list. Bitwarden stays out; GitKraken and
-# opencode are installed in the non-apt step below.
+# Repo-backed apps from the external list. GitKraken, Bitwarden and opencode
+# are installed in the non-apt step below.
 step="third-party repositories"
 if [ "${ID:-}" = ubuntu ]; then
   ubuntu_codename=${UBUNTU_CODENAME:-$VERSION_CODENAME}
@@ -640,6 +640,11 @@ done
 
 curl -fsSL https://opencode.ai/v2/install | bash
 
+# ttt: one Go binary; its installer writes ~/.local/bin/ttt on Linux and needs
+# no root.
+step=ttt
+curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh
+
 # GUI editors and desktop clients: skipped on a CLI-only machine.
 if [ "$only_cli" = 0 ]; then
   # Zed editor: the official script unpacks it into ~/.local and links `zed`.
@@ -684,6 +689,19 @@ if [ "$only_cli" = 0 ]; then
   if [ "$arch" = amd64 ]; then
     curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o "$tmpdir/gitkraken.deb"
     sudo dpkg -i "$tmpdir/gitkraken.deb"
+  fi
+
+  # Bitwarden has no apt repo either, and publishes the desktop app as a
+  # GitHub release .deb (amd64 only). apt resolves the .deb's dependencies.
+  if [ "$arch" = amd64 ]; then
+    step=Bitwarden
+    if bitwarden_release=$(dotfiles_bitwarden_release); then
+      bitwarden_url=${bitwarden_release#* }
+      curl -fsSL "$bitwarden_url" -o "$tmpdir/bitwarden.deb"
+      sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmpdir/bitwarden.deb"
+    else
+      say "warning: could not resolve the Bitwarden release; update-dev-tools will retry it"
+    fi
   fi
   rm -rf "$tmpdir"
 fi

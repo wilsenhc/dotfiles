@@ -66,6 +66,24 @@ _udt_opencode_rune_install() {
   return "$rc"
 }
 
+# internal: install the Bitwarden desktop .deb. $1 is the "<version> <url>"
+# release string from dotfiles_bitwarden_release; apt resolves the .deb's
+# dependencies. Called by update-dev-tools, which authenticates sudo up front.
+_udt_bitwarden_install() {
+  local url deb rc
+  url=${1#* }
+  [ -n "$url" ] && [ "$url" != "$1" ] || return 1
+  deb=$(mktemp --suffix=.deb) || return 1
+  if curl -fsSL --max-time 900 "$url" -o "$deb"; then
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb"
+    rc=$?
+  else
+    rc=1
+  fi
+  rm -f "$deb"
+  return "$rc"
+}
+
 # internal: update global skills, then drop any listed in skills-remove.txt.
 # `skills update` skips upstream deletions when it cannot prompt.
 _udt_global_skills() {
@@ -132,6 +150,8 @@ update-dev-tools() {
       dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null
     elif [ "$1" = gitkraken ]; then
       dpkg-query -W -f='${Version}' gitkraken 2>/dev/null
+    elif [ "$1" = bitwarden ]; then
+      dpkg-query -W -f='${Version}' bitwarden 2>/dev/null
     elif [ "$1" = go ]; then
       go version 2>/dev/null | sed -n 's/^go version go\([0-9.]*\).*/\1/p'
     elif [ "$1" = rust ]; then
@@ -150,6 +170,7 @@ update-dev-tools() {
       opencode-gui)  dpkg-query -W opencode >/dev/null 2>&1 ;;
       opencode-rune) dpkg-query -W opencode-rune >/dev/null 2>&1 ;;
       gitkraken)     dpkg-query -W gitkraken >/dev/null 2>&1 ;;
+      bitwarden)     dpkg-query -W bitwarden >/dev/null 2>&1 ;;
       herdr-plugins) command -v herdr >/dev/null 2>&1 ;;
       impeccable)
         command -v bunx >/dev/null 2>&1 &&
@@ -169,12 +190,12 @@ update-dev-tools() {
   # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
   # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
   local needs_root sudo_auth=0
-  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken zed; do
+  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken bitwarden ttt zed; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
     case $tool in
-      opencode-gui|opencode-rune|herdr-app|gitkraken|zed)
+      opencode-gui|opencode-rune|herdr-app|gitkraken|bitwarden|zed)
         if [ "$only_cli" = 1 ]; then
           printf '%-32s %s· skipped (--only-cli)%s\n' "$label" "$dim" "$rst"
           continue
@@ -275,6 +296,29 @@ update-dev-tools() {
            ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
         cmd=(bash -o pipefail -c 'curl -fsSL https://release.gitkraken.com/linux/gitkraken-amd64.deb -o /tmp/gitkraken-amd64.deb && sudo -n dpkg -i /tmp/gitkraken-amd64.deb && rm -f /tmp/gitkraken-amd64.deb')
         needs_root=1
+        ;;
+      bitwarden)
+        # Same shape as gitkraken: a GitHub-release .deb with no apt repo, so
+        # root is needed and the .deb is only fetched when behind.
+        release=$(dotfiles_bitwarden_release 2>/dev/null) || release=
+        latest=${release%% *}
+        if [ -z "$latest" ] || [ -z "$before" ] ||
+           ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
+        cmd=(_udt_bitwarden_install "$release")
+        needs_root=1
+        ;;
+      ttt)
+        # The official installer always downloads, so only run it when behind.
+        # The tag comes from the release redirect's Location header and is
+        # handed to the installer so it does not spend a GitHub API lookup
+        # (the API is rate limited); an empty tag lets it resolve its own.
+        release=$(curl -s -o /dev/null -D - --max-time 20 \
+            https://github.com/eugenioenko/ttt/releases/latest 2>/dev/null |
+          sed -n 's#.*/releases/tag/\([^/[:space:]]*\).*#\1#p' | head -n1)
+        latest=${release#v}
+        if [ -n "$latest" ] && [ -n "$before" ] &&
+           ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
+        cmd=(bash -o pipefail -c 'curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh -s -- "$1"' _ "$release")
         ;;
       zed)
         # The official installer always downloads, so only run it when behind.
