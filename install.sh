@@ -641,9 +641,13 @@ done
 curl -fsSL https://opencode.ai/v2/install | bash
 
 # ttt: one Go binary; its installer writes ~/.local/bin/ttt on Linux and needs
-# no root.
+# no root. Pass the tag from the release redirect so the installer skips its
+# GitHub API lookup, which is rate limited.
 step=ttt
-curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh
+ttt_tag=$(curl -s -o /dev/null -D - --max-time 20 \
+    https://github.com/eugenioenko/ttt/releases/latest 2>/dev/null |
+  sed -n 's#.*/releases/tag/\([^/[:space:]]*\).*#\1#p' | head -n1)
+curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | sh -s -- "$ttt_tag"
 
 # GUI editors and desktop clients: skipped on a CLI-only machine.
 if [ "$only_cli" = 0 ]; then
