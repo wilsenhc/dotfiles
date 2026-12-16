@@ -1,3 +1,5 @@
 # Packages install.sh purges before installing anything.
 # Shell-style globs are expanded against the installed packages.
 libreoffice*
+# Retired: OpenCode's Rust desktop client.
+opencode-rune

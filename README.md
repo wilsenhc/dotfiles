@@ -79,7 +79,7 @@ Any clone location works; the script resolves paths from its own directory.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
 9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
-11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, opencode-rune, ttt, Zed, herdr, WinBox, Ventoy, XStreamingDesktop, RSCode, Obsidian, OpenBot desktop, PIA VPN, GitKraken, Bitwarden, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
+11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, ttt, Zed, herdr, WinBox, Ventoy, XStreamingDesktop, RSCode, Obsidian, OpenBot desktop, PIA VPN, GitKraken, Bitwarden, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
 `--with-openbot-server` also installs the self-hosted OpenBot server from the vendor installer. It adds a dedicated `openbot` system user (home `/var/lib/openbot`), about twenty apt packages, and a boot-time `openbot.service` that runs headless under Xvfb. The server keeps its own data and cannot read your home, so leave the flag off on machines that should only run the desktop app. Signing in is a manual step: `sudo openbot login`.
 
@@ -170,7 +170,6 @@ Not everything ships through apt. `install.sh` also installs:
 | lerd | official installer; provides the composer shim |
 | Go, Rust | `lerd runtime:install go` and `lerd runtime:install rust`, so lerd's bundled mise installs and pins them; `bash/00-env.sh` puts mise's shims on `PATH` |
 | opencode | official installer for the CLI, plus the latest desktop `.deb` |
-| opencode-rune | latest Linux `.deb` from the `anomalyco/opencode-rune` GitHub release; `update-dev-tools` keeps it current |
 | Bitwarden | latest amd64 `.deb` from the `bitwarden/clients` GitHub release; `update-dev-tools` keeps it current |
 | ttt | official installer to `~/.local/bin`; `update-dev-tools` keeps it current |
 | Zed | official installer into `~/.local`; `update-dev-tools` keeps it current |
@@ -194,7 +193,7 @@ Not everything ships through apt. `install.sh` also installs:
 
 Impeccable has its own installer because it registers the `/impeccable` command as well as the skill, so it is not in `packages/skills.txt`.
 
-With `--only-cli`, the GUI tools in this table are skipped: Zed, opencode desktop, opencode-rune, GitKraken, the herdr desktop app, WinBox, Ventoy, XStreamingDesktop, RSCode, Obsidian, OpenBot desktop and PIA VPN. herdr's CLI and plugins, opencode's CLI and every other terminal tool are still installed.
+With `--only-cli`, the GUI tools in this table are skipped: Zed, opencode desktop, GitKraken, the herdr desktop app, WinBox, Ventoy, XStreamingDesktop, RSCode, Obsidian, OpenBot desktop and PIA VPN. herdr's CLI and plugins, opencode's CLI and every other terminal tool are still installed.
 
 PIA VPN publishes no apt repository. `install.sh` runs the official `.run` installer, which sets up the `/opt/piavpn` install and its systemd service; `update-user-tools` downloads and reruns a newer one over the existing install, keeping settings and account data. On machines with lerd, `install.sh` also installs the PIA DNS helper and pins the PIA API zone in lerd's DNS config (`~/.local/share/lerd/dnsmasq/`); see [docs/pia-lerd.md](docs/pia-lerd.md).
 

@@ -42,30 +42,6 @@ _udt_opencode_install() {
   return "$rc"
 }
 
-# internal: install an opencode-rune .deb from "<tag> <version> <sha256> <url>"
-# after verifying the publisher's SHA-256.
-_udt_opencode_rune_install() {
-  local sha url deb rc
-  read -r _ _ sha url <<<"$1"
-  [ -n "$url" ] || return 1
-  deb=$(mktemp --suffix=.deb) || return 1
-  if ! curl -fsSL "$url" -o "$deb"; then
-    rm -f "$deb"
-    return 1
-  fi
-  if [ -z "$sha" ]; then
-    printf 'warning: opencode-rune checksum unavailable; continuing\n' >&2
-  elif ! dotfiles_verify_sha256 "$deb" "$sha"; then
-    printf 'error: opencode-rune checksum mismatch\n' >&2
-    rm -f "$deb"
-    return 1
-  fi
-  sudo -n apt-get install -y "$deb"
-  rc=$?
-  rm -f "$deb"
-  return "$rc"
-}
-
 # internal: install the Bitwarden desktop .deb. $1 is the "<version> <url>"
 # release string from dotfiles_bitwarden_release; apt resolves the .deb's
 # dependencies. Called by update-dev-tools, which authenticates sudo up front.
@@ -146,8 +122,6 @@ update-dev-tools() {
     elif [ "$1" = opencode-gui ]; then
       # the desktop app is a .deb, so its version lives in dpkg
       dpkg-query -W -f='${Version}' opencode 2>/dev/null
-    elif [ "$1" = opencode-rune ]; then
-      dpkg-query -W -f='${Version}' opencode-rune 2>/dev/null
     elif [ "$1" = gitkraken ]; then
       dpkg-query -W -f='${Version}' gitkraken 2>/dev/null
     elif [ "$1" = bitwarden ]; then
@@ -168,7 +142,6 @@ update-dev-tools() {
       go)            command -v lerd >/dev/null 2>&1 && command -v go >/dev/null 2>&1 ;;
       rust)          command -v lerd >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1 ;;
       opencode-gui)  dpkg-query -W opencode >/dev/null 2>&1 ;;
-      opencode-rune) dpkg-query -W opencode-rune >/dev/null 2>&1 ;;
       gitkraken)     dpkg-query -W gitkraken >/dev/null 2>&1 ;;
       bitwarden)     dpkg-query -W bitwarden >/dev/null 2>&1 ;;
       herdr-plugins) command -v herdr >/dev/null 2>&1 ;;
@@ -190,12 +163,12 @@ update-dev-tools() {
   # needs_root: the update installs a .deb with sudo -n; sudo_auth caches one
   # interactive sudo -v for the whole run (0 unknown, 1 ok, -1 failed)
   local needs_root sudo_auth=0
-  for tool in node npm bun lerd go rust opencode opencode-gui opencode-rune herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken bitwarden ttt zed; do
+  for tool in node npm bun lerd go rust opencode opencode-gui herdr-core herdr herdr-app herdr-plugins impeccable global-skills git-removed-branches cloud gitkraken bitwarden ttt zed; do
     label=$tool
     if [ "$tool" = herdr ]; then label=herdr-cli; fi
     if [ "$tool" = cloud ]; then label=laravel-cloud-cli; fi
     case $tool in
-      opencode-gui|opencode-rune|herdr-app|gitkraken|bitwarden|zed)
+      opencode-gui|herdr-app|gitkraken|bitwarden|zed)
         if [ "$only_cli" = 1 ]; then
           printf '%-32s %s· skipped (--only-cli)%s\n' "$label" "$dim" "$rst"
           continue
@@ -249,16 +222,6 @@ update-dev-tools() {
         # unknown latest, not installed, or already current: leave it alone
         if [ -z "$latest" ] || [ -z "$before" ] || [ "$latest" = "$before" ]; then skip=1; fi
         cmd=(_udt_opencode_install "$latest" "$arch")
-        needs_root=1
-        ;;
-      opencode-rune)
-        # Same shape as opencode-gui: a .deb from GitHub releases with no apt
-        # repo, so root is needed and it only downloads when behind.
-        release=$(dotfiles_opencode_rune_release 2>/dev/null) || release=
-        latest=$(printf '%s\n' "$release" | cut -d' ' -f2)
-        if [ -z "$latest" ] || [ -z "$before" ] ||
-           ! dpkg --compare-versions "$latest" gt "$before"; then skip=1; fi
-        cmd=(_udt_opencode_rune_install "$release")
         needs_root=1
         ;;
       # last, so plugins update against the herdr CLI installed just above

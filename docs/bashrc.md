@@ -53,7 +53,7 @@ update-dev-tools --all      # include GUI tools even on a --only-cli machine
 
 - Starts with a dim `==> update-dev-tools` title, so a chained run shows which step is executing.
 - Refuses to run as root: it updates tools under `$HOME`, and root would target `/root`.
-- Follows the install mode saved by `install.sh`: on a `--only-cli` machine the GUI rows (`opencode-gui`, `opencode-rune`, `herdr-app`, `gitkraken`, `bitwarden`, `zed`) print `· skipped (--only-cli)`. `--only-cli` forces that, `--all` turns it off for the run.
+- Follows the install mode saved by `install.sh`: on a `--only-cli` machine the GUI rows (`opencode-gui`, `herdr-app`, `gitkraken`, `bitwarden`, `zed`) print `· skipped (--only-cli)`. `--only-cli` forces that, `--all` turns it off for the run.
 - Missing tools are **skipped**: a tool whose command is absent prints `· skipped (not installed)` and the run continues.
 - Reinstallers that always download (bun, herdr app, zed, opencode desktop) only run when the published version is newer than the installed one.
 - `--check` prints `· up to date`, `↑ update available`, or `? check unavailable` and never downloads or installs. Tools without a separate latest-version endpoint cannot be checked this way.
@@ -71,7 +71,6 @@ update-dev-tools --all      # include GUI tools even on a --only-cli machine
 | `rust` | `lerd runtime:install rust` (lerd's mise) | `cargo --version` |
 | `opencode` | `opencode upgrade` | `opencode --version` |
 | `opencode-gui` | download + `sudo -n apt-get install` the latest `.deb`, only when behind | `dpkg-query` |
-| `opencode-rune` | download + `sudo -n apt-get install` the latest GitHub-release `.deb`, only when newer | `dpkg-query` |
 | `herdr-core` | `herdr-core update` | `herdr-core --version` |
 | `herdr-cli` | `herdr update` | `herdr --version` |
 | `herdr-app` | official installer, only when behind | `herdr-app --version` |
@@ -89,8 +88,8 @@ Notes:
 - `node` and `npm` need `nvm`; `impeccable` and `global-skills` need `bunx`. The latest Impeccable version comes from `bun info impeccable version`.
 - `go` and `rust` need `lerd` and are skipped without it: they are lerd's runtimes, installed through its bundled mise, so the update row is `lerd runtime:install` and the version is read from the installed toolchain. There is no separate latest-version check; mise installs only when a newer release exists.
 - `impeccable` updates the official OpenCode install, including the `/impeccable` command; it is not part of the `global-skills` set.
-- `opencode-gui`, `opencode-rune`, `gitkraken` and `bitwarden` install with `sudo`; when one of them is actually behind, the run authenticates once up front (`sudo -v`) so the prompt is not swallowed by the per-tool log, then installs with `sudo -n`. A run that already authenticated (for example `update-apt-all` in `update-all`) is not asked again; a refused or timed-out password reports failure for the row instead of hanging.
-- The opencode desktop app downloads roughly 250 MB, opencode-rune roughly 180 MB, and Bitwarden roughly 130 MB, and only when a newer version exists.
+- `opencode-gui`, `gitkraken` and `bitwarden` install with `sudo`; when one of them is actually behind, the run authenticates once up front (`sudo -v`) so the prompt is not swallowed by the per-tool log, then installs with `sudo -n`. A run that already authenticated (for example `update-apt-all` in `update-all`) is not asked again; a refused or timed-out password reports failure for the row instead of hanging.
+- The opencode desktop app downloads roughly 250 MB and Bitwarden roughly 130 MB, and only when a newer version exists.
 - Bitwarden's latest version comes from the GitHub releases list, filtered to the `desktop-v` tags (the newest release in the repository is often the web or CLI app); the .deb is fetched only when it is actually newer.
 - GitKraken reads the latest version from the download redirect's `Location` header by requesting one byte, so the version check costs no download; the .deb is fetched only when it is actually newer.
 - Zed does the same: its download URL redirects to the versioned release, so the check costs no download and the installer only runs when a newer version exists.
