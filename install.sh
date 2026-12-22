@@ -306,6 +306,28 @@ if [ -d "$HOME/.config/opencode" ]; then
   fi
 fi
 
+step="OpenCode config"
+opencode_config_dir="$HOME/.config/opencode"
+mkdir -p "$opencode_config_dir"
+opencode_source="$repo_dir/home/opencode/opencode.jsonc"
+opencode_target="$opencode_config_dir/opencode.jsonc"
+opencode_existed=1
+if [ -L "$opencode_target" ] && [ "$(readlink -f "$opencode_target")" = "$(readlink -f "$opencode_source")" ]; then
+  say "$opencode_target already points at $opencode_source"
+else
+  if [ -L "$opencode_target" ] || [ -e "$opencode_target" ]; then
+    dotfiles_backup_file "$opencode_target" 1
+    rm -f "$opencode_target"
+  else
+    opencode_existed=0
+    dotfiles_backup_missing "$opencode_target" 1
+  fi
+  ln -s "$opencode_source" "$opencode_target"
+  say "linked $opencode_target -> $opencode_source"
+fi
+dotfiles_state_file "$opencode_target" "home/opencode/opencode.jsonc" symlink "" \
+  "${DOTFILES_BACKUP_SET:-}" "$opencode_existed" 1 || true
+
 step="update-check timer"
 install_tracked "$repo_dir/systemd/user/dotfiles-update-check.service" \
   "$HOME/.config/systemd/user/dotfiles-update-check.service" 644

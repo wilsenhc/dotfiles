@@ -14,7 +14,7 @@ Implemented:
 
 - apt package installation and removal, plus the vendor repositories listed below
 - shell fragments loaded from `~/.bashrc.d`, with aliases and the update commands
-- Git config, login environment, host-local `.local` includes, OpenCode config snapshots, and Zed settings
+- Git config, login environment, host-local `.local` includes, OpenCode config and snapshots, and Zed settings
 - backup sets, state manifest, `dotfiles doctor`, restore, and the daily update check
 - non-apt developer/user tools, OpenBot (desktop, plus a server with `--with-openbot-server`), global AI skills, and the PIA + lerd DNS helper
 - best-effort checksum verification and CI for ShellCheck and installer flags
@@ -35,7 +35,7 @@ dotfiles/
 ├── install.sh           applies this repository to the current machine
 ├── bash/                shell fragments, linked to ~/.bashrc.d
 ├── bin/                 dotfiles CLI and helpers installed into ~/.local/bin
-├── home/                managed config files (Git, herdr, Zed)
+├── home/                managed config files (Git, herdr, OpenCode, Zed)
 ├── lib/                 shared state and backup helpers
 ├── profile/             login fragments, linked to ~/.profile.d
 ├── packages/apt.txt     apt packages install.sh installs
@@ -77,7 +77,7 @@ Any clone location works; the script resolves paths from its own directory.
 6. Appends a marker block to `~/.profile` that sources `~/.profile.d/*.sh`.
 7. Adds a managed `[include]` block to `~/.gitconfig`, preserving user settings and keeping identity in `~/.gitconfig.local`.
 8. Removes `~/.bash_aliases` after backing it up, since its contents now live in the repo.
-9. Installs the `dotfiles` CLI, snapshots OpenCode configs, and enables the daily update-check timer.
+9. Installs the `dotfiles` CLI, snapshots and links the OpenCode config, and enables the daily update-check timer.
 10. Adds the vendor repositories below and installs their apps.
 11. Installs the non-apt developer/user tools (nvm, Bun, lerd, Go and Rust through lerd, opencode, ttt, Zed, herdr, WinBox, Ventoy, XStreamingDesktop, RSCode, Obsidian, OpenBot desktop, PIA VPN, GitKraken, Bitwarden, git-removed-branches, Laravel Cloud CLI), every herdr plugin in `packages/herdr-plugins.txt`, disables herdr's new-tab name prompt so that plugin can name new tabs, installs the plugin's naming settings from `home/herdr-automatic-rename/config.sh`, the global skills manifest, and Impeccable's OpenCode skill and `/impeccable` command. When lerd is also present, it installs the PIA DNS helper and zone pin.
 
@@ -120,7 +120,7 @@ See [docs/bashrc.md](docs/bashrc.md) for what each one does and the tools it dep
 
 ## Configuration, state and backups
 
-- Git settings, login environment, host-local files and OpenCode snapshots: [docs/configuration.md](docs/configuration.md)
+- Git settings, login environment, host-local files, OpenCode config and snapshots: [docs/configuration.md](docs/configuration.md)
 - Backups, restore, state manifest, doctor, checksums and the update timer: [docs/operations.md](docs/operations.md)
 - Manual sign-in steps after install: [docs/post-install.md](docs/post-install.md), or `dotfiles post-install` for the outstanding ones as one copy-paste block
 

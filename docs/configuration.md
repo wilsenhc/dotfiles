@@ -60,7 +60,9 @@ These files are not tracked and are not stored in the backup manifest. Secrets, 
 
 ## OpenCode
 
-`install.sh` snapshots the user-authored OpenCode configuration before installing or updating tools. The snapshot is stored in the normal backup set but is redacted and excluded from `dotfiles restore`:
+`install.sh` symlinks `home/opencode/opencode.jsonc` into `~/.config/opencode/opencode.jsonc`, like the Zed settings. The tracked file holds only the shared definitions — `instructions`, `lsp` and `mcp.servers`, including each server's command, URL and non-secret environment variables. Paths under the user's home use `{env:HOME}`, which OpenCode substitutes with the target machine's home directory, so the same file works for any user. Do not put credentials in it; OpenCode expands `{env:...}` references at load time instead.
+
+Edits OpenCode makes to the global config go through the symlink into the repository. `install.sh` also snapshots the user-authored OpenCode configuration before installing or updating tools. The snapshot is stored in the normal backup set but is redacted and excluded from `dotfiles restore`:
 
 - included: `opencode.jsonc`, `tui.jsonc`, `cli.json`, `AGENTS.md`, `commands/`, `plugins/`, `herdr-tui-session.js`, `herdr-opencode/`
 - excluded: `node_modules/`, installed skills, `service.json`, `auth.json`, the OpenCode database and logs
