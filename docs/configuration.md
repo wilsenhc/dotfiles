@@ -46,6 +46,8 @@ The mise shims come from lerd: it installs Go and Rust with its bundled mise, so
 
 It also sets `PAGER=less` and `LESS=-R` unless already set. `EDITOR` and `BROWSER` are deliberately left to `~/.profile.local`.
 
+If `TERM` is `xterm-ghostty` and the machine has no terminfo entry for it (a headless server without Ghostty installed), it falls back to `TERM=xterm-256color` so `clear`, `less`, `vim` and similar tools keep working.
+
 If a GUI application needs an environment variable that it does not inherit from `.profile`, use `~/.config/environment.d/*.conf`; that directory is not managed by this repository.
 
 ## Host-local files

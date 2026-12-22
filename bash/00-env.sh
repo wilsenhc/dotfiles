@@ -20,4 +20,10 @@ _dotfiles_path_add "$HOME/.local/bin"
 export PAGER="${PAGER:-less}"
 export LESS="${LESS:--R}"
 
+# Ghostty's TERM has no terminfo entry on machines without Ghostty installed,
+# which breaks clear, less, vim and anything else that reads terminfo.
+if [ "${TERM-}" = xterm-ghostty ] && ! infocmp xterm-ghostty >/dev/null 2>&1; then
+  export TERM=xterm-256color
+fi
+
 unset -f _dotfiles_path_add

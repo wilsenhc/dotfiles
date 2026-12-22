@@ -16,6 +16,7 @@ Sets the shared environment for both login and interactive shells:
 
 - adds `~/.local/bin`, Bun, opencode, Composer, lerd's mise shims and lerd to `PATH` when present
 - sets `PAGER=less` and `LESS=-R` unless already set
+- falls back to `TERM=xterm-256color` when `TERM=xterm-ghostty` has no terminfo entry on the machine
 - leaves `EDITOR` and `BROWSER` to `~/.profile.local`
 
 `profile/00-env.sh` sources it for login sessions, so the same values apply when only `.profile` runs.
