@@ -16,6 +16,7 @@ Implemented:
 - shell fragments loaded from `~/.bashrc.d`, with aliases and the update commands
 - Git config, login environment, host-local `.local` includes, OpenCode config and snapshots, and Zed settings
 - backup sets, state manifest, `dotfiles doctor`, restore, and the daily update check
+- uninstall.sh, which reverses the installer from the state manifest and backup sets
 - non-apt developer/user tools, OpenBot (desktop, plus a server with `--with-openbot-server`), global AI skills, and the PIA + lerd DNS helper
 - best-effort checksum verification and CI for ShellCheck and installer flags
 
@@ -33,6 +34,7 @@ Not managed by this repository yet:
 ```
 dotfiles/
 ├── install.sh           applies this repository to the current machine
+├── uninstall.sh         reverses install.sh using its state and backups
 ├── bash/                shell fragments, linked to ~/.bashrc.d
 ├── bin/                 dotfiles CLI and helpers installed into ~/.local/bin
 ├── home/                managed config files (Git, herdr, OpenCode, Zed)
@@ -47,7 +49,7 @@ dotfiles/
 ├── systemd/user/        user units installed into ~/.config/systemd/user
 ├── docs/bashrc.md       what every alias, function and hook does
 ├── docs/configuration.md  Git, login environment and host-local files
-├── docs/operations.md   backups, state, doctor, checksums and update checks
+├── docs/operations.md   backups, state, uninstall, doctor, checksums and update checks
 ├── docs/pia-lerd.md     the PIA VPN + lerd DNS compatibility setup
 ├── docs/post-install.md manual sign-in checklist
 ├── .shellcheckrc        ShellCheck policy used locally and in CI
@@ -83,9 +85,25 @@ Any clone location works; the script resolves paths from its own directory.
 
 `--with-openbot-server` also installs the self-hosted OpenBot server from the vendor installer. It adds a dedicated `openbot` system user (home `/var/lib/openbot`), about twenty apt packages, and a boot-time `openbot.service` that runs headless under Xvfb. The server keeps its own data and cannot read your home, so leave the flag off on machines that should only run the desktop app. Signing in is a manual step: `sudo openbot login`.
 
-The install mode is recorded in the state manifest (`~/.local/state/dotfiles/state.json`), so the updaters know whether the machine is CLI-only. On a `--only-cli` machine `update-all` skips the GUI tools; `--all` on an updater overrides that for one run, and `--only-cli` forces it on a full install.
+The install mode is recorded in the state manifest (`~/.local/state/dotfiles/state.json`), so the updaters know whether the machine is CLI-only. On a `--only-cli` machine `update-all` skips the GUI tools; `--all` on an updater overrides that for one run, and `--only-cli` forces it on a full install. The manifest also records attribution for uninstall: packages installed during the run (including by vendor installers), system repository/key files it wrote or moved, vendor tool/app paths, skills and plugins, and OS tweaks. Existing schema-1 manifests are upgraded in place and `uninstall.sh` treats their declared lists and known paths as conservative, confirmed candidates.
 
-Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Conflicting apt source files are moved to `/var/backups/apt-sources/` as `<name>.bak-<timestamp>`, since apt warns about unknown extensions in `/etc/apt/sources.list.d/`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. It ends by printing the steps only you can run (sign-ins, the docker group) as one copy-paste block; `dotfiles post-install` prints it again at any time.
+Files it replaces under `$HOME` are copied to `~/.local/state/dotfiles/backups/<timestamp>/` with a manifest; the last ten sets are kept. `dotfiles restore <timestamp>` puts a set back. Pre-existing system files overwritten for apt repositories or `/etc/docker/daemon.json` are also backed up in that set under `_system/`, and conflicting apt source files moved aside by the installer can be restored by `uninstall.sh`. Running the installer again is safe: completed steps are repeated idempotently, and the tool installers may pick up newer upstream releases. It ends by printing the steps only you can run (sign-ins, the docker group) as one copy-paste block; `dotfiles post-install` prints it again at any time.
+
+## Uninstall
+
+`uninstall.sh` is the inverse of `install.sh`. It reads the state manifest and refuses to run when none exists, so run `install.sh` first if the manifest was lost.
+
+```bash
+~/dotfiles/uninstall.sh --dry-run    # show the full plan, change nothing
+~/dotfiles/uninstall.sh              # confirm, then remove/restore
+~/dotfiles/uninstall.sh --yes        # non-interactive confirmation
+~/dotfiles/uninstall.sh --keep-cli   # leave the --only-cli footprint
+~/dotfiles/uninstall.sh --keep-openbot-server
+```
+
+Without flags it follows what this machine actually installed: attributed apt packages (skipping packages that pre-existed or are still needed by other software), vendor repositories and keys it created, managed shell/profile/git/OpenCode/Zed/herdr files (restoring pre-install originals recorded in the backup sets), non-apt CLI tools and GUI apps, global skills, herdr plugins, user units, the OpenBot server (service, binaries and attributed server packages; the `openbot` user and `/var/lib/openbot` data stay), and OS tweaks it made (`docker` group membership, i386 architecture only when no i386 packages remain, Docker logging config, PIA helper and lerd DNS pin). Modified managed files and paths with missing/pruned backups are reported; the installer artifact is removed only when safe. The confirmation plan lists what stays.
+
+It never deletes runtime data or credentials (Docker images/volumes, lerd data, PIA profiles, OpenCode auth, OpenBot account data); packages purged by `apt-remove.txt` stay removed. A pre-uninstall backup snapshot is kept alongside the earlier sets, and the repository checkout stays in place. On a partial failure it continues the remaining items, exits non-zero, and keeps `state.json` so a re-run can resume; after a fully successful full uninstall the manifest and logs are removed while backups stay. Under `--keep-cli` everything CLI-side (tools, shell/profile config, dotfiles CLI, update timer, state and backups) stays intact and only the GUI side and server are removed. CI covers its syntax, ShellCheck and a temp-HOME dry-run/apply smoke test.
 
 ## Updating
 

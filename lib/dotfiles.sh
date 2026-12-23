@@ -118,11 +118,36 @@ dotfiles_state_init() {
   command -v jq >/dev/null 2>&1 || return 1
   mkdir -p "$DOTFILES_STATE_DIR" || return 1
   chmod 700 "$DOTFILES_STATE_DIR" 2>/dev/null || true
-  [ -f "$DOTFILES_STATE_FILE" ] && return 0
-  jq -n --arg host "$(hostname 2>/dev/null || echo unknown)" --arg now "$(dotfiles_now)" \
-    '{schema:1,host:$host,updated_at:$now,repo:{},managed_files:[],tools:{},backups:[],last_run:{},opencode:{}}' \
-    >"$DOTFILES_STATE_FILE" || return 1
-  chmod 600 "$DOTFILES_STATE_FILE" 2>/dev/null || true
+  if [ ! -f "$DOTFILES_STATE_FILE" ]; then
+    jq -n --arg host "$(hostname 2>/dev/null || echo unknown)" --arg now "$(dotfiles_now)" \
+      '{schema:2,host:$host,updated_at:$now,repo:{},managed_files:[],tools:{},backups:[],last_run:{},opencode:{},
+        attribution:{packages:[],gui_packages:[],server_packages:[],artifacts:{},system_files:[],tweaks:{},origin:{},origin_backup:{}}}' \
+      >"$DOTFILES_STATE_FILE" || return 1
+    chmod 600 "$DOTFILES_STATE_FILE" 2>/dev/null || true
+    return 0
+  fi
+  local tmp
+  tmp=$(mktemp "${DOTFILES_STATE_DIR}/state.XXXXXX") || return 1
+  if ! jq '
+    (.schema // 1) as $old_schema |
+    .schema = 2 |
+    .attribution = ((.attribution // {}) |
+      .legacy = (if .legacy == null then ($old_schema < 2) else .legacy end) |
+      .packages = (.packages // []) |
+      .gui_packages = (.gui_packages // []) |
+      .server_packages = (.server_packages // []) |
+      .artifacts = (.artifacts // {}) |
+      .system_files = (.system_files // []) |
+      .tweaks = (.tweaks // {}) |
+      .origin = (.origin // {}) |
+      .origin_backup = (.origin_backup // {})
+    ) | .updated_at=$now
+  ' --arg now "$(dotfiles_now)" "$DOTFILES_STATE_FILE" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  chmod 600 "$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$DOTFILES_STATE_FILE"
 }
 
 # Usage: dotfiles_state_merge <filter> [jq options...]
@@ -154,12 +179,98 @@ dotfiles_state_repo() {
 dotfiles_state_file() {
   local target=$1 source=${2:-} kind=${3:-file} sha=${4:-} backup=${5:-} existed=${6:-1} restore=${7:-1}
   dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) |
+      .origin = (.origin // {}) |
+      .origin_backup = (.origin_backup // {}) |
+      .origin[$target] = (if .origin[$target] == null then ($existed == "1") else .origin[$target] end) |
+      (if $backup != "" then .origin_backup[$target] = (if .origin_backup[$target] == null then $backup else .origin_backup[$target] end) else . end)
+    ) |
     .managed_files = ((.managed_files // []) | map(select(.target != $target)) + [{
       target:$target, source:$source, kind:$kind, sha256:$sha, backup:$backup,
       existed:($existed == "1"), restore:($restore == "1")
     }]) | .updated_at=$now
   ' --arg target "$target" --arg source "$source" --arg kind "$kind" --arg sha "$sha" \
     --arg backup "$backup" --arg existed "$existed" --arg restore "$restore" --arg now "$(dotfiles_now)"
+}
+
+dotfiles_state_packages_add() {
+  [ "$#" -gt 0 ] || return 0
+  local pkgs
+  pkgs=$(printf '%s\n' "$@" | jq -R . | jq -s 'map(select(length > 0))') || return 1
+  dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) | .packages = (((.packages // []) + $pkgs) | unique)) |
+    .updated_at=$now
+  ' --argjson pkgs "$pkgs" --arg now "$(dotfiles_now)"
+}
+
+dotfiles_state_gui_packages_add() {
+  [ "$#" -gt 0 ] || return 0
+  local pkgs
+  pkgs=$(printf '%s\n' "$@" | jq -R . | jq -s 'map(select(length > 0))') || return 1
+  dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) | .gui_packages = (((.gui_packages // []) + $pkgs) | unique)) |
+    .updated_at=$now
+  ' --argjson pkgs "$pkgs" --arg now "$(dotfiles_now)"
+}
+
+dotfiles_state_server_packages_add() {
+  [ "$#" -gt 0 ] || return 0
+  local pkgs
+  pkgs=$(printf '%s\n' "$@" | jq -R . | jq -s 'map(select(length > 0))') || return 1
+  dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) | .server_packages = (((.server_packages // []) + $pkgs) | unique)) |
+    .updated_at=$now
+  ' --argjson pkgs "$pkgs" --arg now "$(dotfiles_now)"
+}
+
+# Record a path installed by a vendor installer or skill/plugin command. The
+# first recorded existence wins across reruns.
+# Usage: dotfiles_state_artifact <label> <category> <existed:0|1> <path>
+dotfiles_state_artifact() {
+  local label=$1 category=$2 existed=$3 path=$4
+  dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) | .artifacts = (.artifacts // {})) |
+    if .attribution.artifacts[$path] == null then
+      .attribution.artifacts[$path] = {label:$label, category:$category, existed:($existed == "1")}
+    else . end |
+    .updated_at=$now
+  ' --arg label "$label" --arg category "$category" --arg existed "$existed" \
+    --arg path "$path" --arg now "$(dotfiles_now)"
+}
+
+# Snapshot current existence of candidate artifact paths before an installer
+# runs. Reruns preserve the first recorded result.
+# Usage: dotfiles_attribution_spy <label> <category> <path>...
+dotfiles_attribution_spy() {
+  local label=$1 category=$2 path existed
+  shift 2
+  for path in "$@"; do
+    existed=0
+    if [ -e "$path" ] || [ -L "$path" ]; then existed=1; fi
+    dotfiles_state_artifact "$label" "$category" "$existed" "$path" || return 1
+  done
+}
+
+# Record a system-level file change (owned by root, so restored with sudo).
+# Usage: dotfiles_state_system_file <target> <kind> <existed:0|1> <backup> <sha> <mode>
+dotfiles_state_system_file() {
+  local target=$1 kind=$2 existed=$3 backup=$4 sha=$5 mode=$6
+  dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) | .system_files = (.system_files // [])) |
+    .attribution.system_files = ((.attribution.system_files // []) |
+      map(select(.target != $target)) + [{
+        target:$target, kind:$kind, existed:($existed == "1"),
+        backup:$backup, sha256:$sha, mode:$mode
+      }]) |
+    .updated_at=$now
+  ' --arg target "$target" --arg kind "$kind" --arg existed "$existed" \
+    --arg backup "$backup" --arg sha "$sha" --arg mode "$mode" --arg now "$(dotfiles_now)"
 }
 
 dotfiles_state_tool() {
@@ -172,6 +283,204 @@ dotfiles_state_last_run() {
   local name=$1
   dotfiles_state_merge '.last_run[$name]=$now | .updated_at=$now' \
     --arg name "$name" --arg now "$(dotfiles_now)"
+}
+
+# --- installer attribution ------------------------------------------------
+
+DOTFILES_SYSTEM_SNAPSHOT_DIRS=(
+  /etc/apt/sources.list.d
+  /etc/apt/keyrings
+  /usr/share/keyrings
+  /etc/apt/trusted.gpg.d
+)
+DOTFILES_SYSTEM_SNAPSHOT_FILES=(
+  /etc/apt/sources.list
+  /etc/docker/daemon.json
+  /etc/apparmor.d/openbot
+)
+
+# Print the currently installed dpkg package names, one per line.
+dotfiles_installed_packages() {
+  dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' 2>/dev/null |
+    awk '$1 == "installed" { print $2 }' | sort -u
+}
+
+# Snapshot system repo/key files into <out>.list (tab-separated) and copies
+# under <out>.files<absolute path> so pre-existing content can be restored.
+_dotfiles_system_snapshot() {
+  local out=$1 p d f mode sha dest
+  mkdir -p "$out.files" || return 1
+  : > "$out.list" || return 1
+  {
+    for d in "${DOTFILES_SYSTEM_SNAPSHOT_DIRS[@]}"; do
+      if [ -d "$d" ]; then
+        find "$d" -xdev -mindepth 1 -maxdepth 1 \( -type f -o -type l \) -print 2>/dev/null || true
+      fi
+    done
+    for f in "${DOTFILES_SYSTEM_SNAPSHOT_FILES[@]}"; do
+      if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\n' "$f"; fi
+    done
+  } | sort -u | while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if [ -L "$p" ]; then
+      printf 'L\t%s\t%s\n' "$p" "$(readlink "$p" 2>/dev/null || true)" >> "$out.list"
+    elif [ -f "$p" ] && [ -r "$p" ]; then
+      mode=$(stat -c '%a' "$p" 2>/dev/null || printf '644')
+      sha=$(sha256sum "$p" 2>/dev/null | cut -d' ' -f1) || continue
+      [ -n "$sha" ] || continue
+      dest="$out.files$p"
+      mkdir -p "${dest%/*}" 2>/dev/null || true
+      cp -p -- "$p" "$dest" 2>/dev/null || true
+      printf 'F\t%s\t%s\t%s\n' "$p" "$mode" "$sha" >> "$out.list"
+    fi
+  done
+  return 0
+}
+
+# Start recording what this install run changes: installed packages and
+# system repo/key/config files, so vendor installers are covered too.
+dotfiles_attribution_begin() {
+  DOTFILES_ATTRIBUTION_WORK=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-attr.XXXXXX") || return 1
+  dotfiles_installed_packages > "$DOTFILES_ATTRIBUTION_WORK/pkgs.before" || return 1
+  _dotfiles_system_snapshot "$DOTFILES_ATTRIBUTION_WORK/sys.before" || true
+  return 0
+}
+
+dotfiles_attribution_cleanup() {
+  if [ -n "${DOTFILES_ATTRIBUTION_WORK:-}" ] && [ -d "$DOTFILES_ATTRIBUTION_WORK" ]; then
+    rm -rf -- "$DOTFILES_ATTRIBUTION_WORK"
+  fi
+  DOTFILES_ATTRIBUTION_WORK=
+}
+
+# Copy a baseline system file into the current backup set and record it in the
+# backup manifest (restore=0: dotfiles restore skips root files). Prints the
+# absolute backup path.
+_dotfiles_system_backup_baseline() {
+  local work=$1 path=$2 sig=$3 baseline dest mode sha
+  baseline="$work/sys.before.files$path"
+  [ -f "$baseline" ] || return 1
+  dotfiles_backup_begin || return 1
+  dest="$DOTFILES_BACKUP_SET/_system$path"
+  mkdir -p "${dest%/*}" || return 1
+  cp -p -- "$baseline" "$dest" || return 1
+  mode=$(printf '%s' "$sig" | cut -d'|' -f2)
+  sha=$(printf '%s' "$sig" | cut -d'|' -f3)
+  dotfiles_backup_record "$path" "_system$path" file "$sha" "$mode" 1 0 0 || return 1
+  printf '%s\n' "$dest"
+}
+
+# Finish attribution: diff packages and system files, record additions, and
+# back up any pre-existing files install.sh overwrote.
+dotfiles_attribution_finish() {
+  local work=${DOTFILES_ATTRIBUTION_WORK:-}
+  [ -n "$work" ] && [ -d "$work" ] || return 0
+  [ -f "$work/finish.done" ] && return 0
+  : > "$work/finish.done" 2>/dev/null || true
+  command -v jq >/dev/null 2>&1 || return 0
+  [ -f "$DOTFILES_STATE_FILE" ] || return 0
+  # Ensure the backup set variables live in this shell, not only in a
+  # command-substitution subshell when a system baseline is copied.
+  dotfiles_backup_begin || true
+
+  local added_file="$work/pkgs.added"
+  dotfiles_installed_packages > "$work/pkgs.after" || true
+  comm -13 "$work/pkgs.before" "$work/pkgs.after" > "$added_file" 2>/dev/null || true
+  if [ -s "$added_file" ]; then
+    local added_pkgs=()
+    mapfile -t added_pkgs < "$added_file"
+    dotfiles_state_packages_add "${added_pkgs[@]}" || true
+  fi
+
+  _dotfiles_system_snapshot "$work/sys.after" || true
+  declare -A before_sig=() after_sig=()
+  local typ path mode sha rest
+  if [ -f "$work/sys.before.list" ]; then
+    while IFS=$'\t' read -r typ path mode sha; do
+      [ -n "${path:-}" ] || continue
+      if [ "$typ" = L ]; then before_sig["$path"]="L|$mode"; else before_sig["$path"]="F|$mode|$sha"; fi
+    done < "$work/sys.before.list"
+  fi
+  if [ -f "$work/sys.after.list" ]; then
+    while IFS=$'\t' read -r typ path mode sha; do
+      [ -n "${path:-}" ] || continue
+      if [ "$typ" = L ]; then after_sig["$path"]="L|$mode"; else after_sig["$path"]="F|$mode|$sha"; fi
+    done < "$work/sys.after.list"
+  fi
+  {
+    for path in "${!before_sig[@]}"; do printf '%s\n' "$path"; done
+    for path in "${!after_sig[@]}"; do printf '%s\n' "$path"; done
+  } | sort -u > "$work/sys.paths"
+
+  local before after backup base_mode after_sha moved
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    before=${before_sig[$path]:-}
+    after=${after_sig[$path]:-}
+    [ "$before" = "$after" ] && continue
+    if [ -z "$before" ] && [ -n "$after" ]; then
+      typ=${after%%|*}; rest=${after#*|}
+      if [ "$typ" = L ]; then
+        dotfiles_state_system_file "$path" file 0 "" "" "" || true
+      else
+        base_mode=${rest%%|*}; after_sha=${rest#*|}
+        dotfiles_state_system_file "$path" file 0 "" "$after_sha" "$base_mode" || true
+      fi
+    elif [ -n "$before" ] && [ -z "$after" ]; then
+      moved="/var/backups/apt-sources/$(basename "$path").bak-${stamp:-}"
+      if [ -f "$moved" ]; then
+        dotfiles_state_system_file "$path" moved 1 "$moved" "" "" || true
+      else
+        backup=""
+        base_mode=""
+        if [ "${before%%|*}" = F ]; then
+          backup=$(_dotfiles_system_backup_baseline "$work" "$path" "$before" 2>/dev/null) || backup=""
+          base_mode=$(printf '%s' "$before" | cut -d'|' -f2)
+        fi
+        dotfiles_state_system_file "$path" file 1 "$backup" "" "$base_mode" || true
+      fi
+    else
+      after_sha=""
+      if [ "${after%%|*}" = F ]; then after_sha=${after##*|}; fi
+      backup=""
+      base_mode=""
+      if [ "${before%%|*}" = F ]; then
+        backup=$(_dotfiles_system_backup_baseline "$work" "$path" "$before" 2>/dev/null) || backup=""
+        base_mode=$(printf '%s' "$before" | cut -d'|' -f2)
+      fi
+      dotfiles_state_system_file "$path" file 1 "$backup" "$after_sha" "$base_mode" || true
+    fi
+  done < "$work/sys.paths"
+  return 0
+}
+
+# Record package changes since a snapshot file in the given attribution list.
+dotfiles_attribution_packages_since() {
+  local field=$1 before=$2 after added
+  [ -f "$before" ] || return 0
+  after=$(mktemp) || return 1
+  added=$(mktemp) || { rm -f "$after"; return 1; }
+  dotfiles_installed_packages > "$after" || true
+  comm -13 "$before" "$after" > "$added" 2>/dev/null || true
+  if [ -s "$added" ]; then
+    local pkgs=()
+    mapfile -t pkgs < "$added"
+    case $field in
+      gui) dotfiles_state_gui_packages_add "${pkgs[@]}" || true ;;
+      server) dotfiles_state_server_packages_add "${pkgs[@]}" || true ;;
+    esac
+  fi
+  rm -f "$after" "$added"
+}
+
+# Record package changes since a snapshot file as GUI-side additions.
+dotfiles_attribution_record_gui_since() {
+  dotfiles_attribution_packages_since gui "$1"
+}
+
+# Record package changes since a snapshot file as OpenBot server additions.
+dotfiles_attribution_record_server_since() {
+  dotfiles_attribution_packages_since server "$1"
 }
 
 # True when install.sh was run with --only-cli, so GUI applications are not

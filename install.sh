@@ -94,6 +94,13 @@ if [ "$dry_run" = 1 ]; then
   exit 0
 fi
 
+# Snapshot installed packages and system repo/key files so uninstall.sh can
+# tell what this run added, including by vendor installers.
+if ! dotfiles_attribution_begin; then
+  say "warning: could not start attribution snapshot; uninstall.sh may not know what this run changed"
+fi
+trap 'dotfiles_attribution_cleanup' EXIT
+
 if [ "${#remove_pkgs[@]}" -gt 0 ]; then
   say "Removing ${#remove_pkgs[@]} packages from packages/apt-remove.txt..."
   sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${remove_pkgs[@]}"
@@ -140,7 +147,7 @@ else
   dotfiles_state_merge '.install={only_cli:false} | .updated_at=$now' \
     --arg now "$(dotfiles_now)" || true
 fi
-trap 'dotfiles_backup_finish >/dev/null 2>&1 || true' EXIT
+trap 'dotfiles_attribution_finish >/dev/null 2>&1 || true; dotfiles_backup_finish >/dev/null 2>&1 || true; dotfiles_attribution_cleanup' EXIT
 
 # --- shell fragments -------------------------------------------------------
 step="shell fragments"
@@ -519,7 +526,15 @@ Components: steam
 Architectures: amd64 i386
 Signed-By: /usr/share/keyrings/steam.gpg
 EOF
+    i386_added=0
+    if ! dpkg --print-foreign-architectures | grep -qx i386; then i386_added=1; fi
     sudo dpkg --add-architecture i386
+    dotfiles_state_merge '
+      .schema = 2 |
+      .attribution = ((.attribution // {}) | .tweaks = ((.tweaks // {}) |
+        .i386_arch_added = (if .i386_arch_added == null then ($added == "1") else .i386_arch_added end))) |
+      .updated_at=$now
+    ' --arg added "$i386_added" --arg now "$(dotfiles_now)" || true
     third_party+=(steam-launcher)
   fi
 
@@ -585,7 +600,15 @@ EOF
   # Docker post-install: non-root use requires a fresh login session.
   sudo systemctl enable --now docker
   sudo groupadd --force docker
+  docker_group_added=0
+  if ! id -nG "$USER" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then docker_group_added=1; fi
   sudo usermod -aG docker "$USER"
+  dotfiles_state_merge '
+    .schema = 2 |
+    .attribution = ((.attribution // {}) | .tweaks = ((.tweaks // {}) |
+      .docker_group_added = (if .docker_group_added == null then ($added == "1") else .docker_group_added end))) |
+    .updated_at=$now
+  ' --arg added "$docker_group_added" --arg now "$(dotfiles_now)" || true
   if [ -d "$HOME/.docker" ]; then
     sudo chown -R "$USER:$(id -gn)" "$HOME/.docker"
     sudo chmod -R g+rwx "$HOME/.docker"
@@ -621,6 +644,7 @@ step="developer and user tools"
 say "Installing developer and user tools..."
 
 # nvm: resolve the latest release first, since the install script URL is versioned.
+dotfiles_attribution_spy nvm cli "$HOME/.nvm" || true
 nvm_tag=$(curl -sIL --max-time 20 -o /dev/null -w '%{url_effective}' https://github.com/nvm-sh/nvm/releases/latest | sed 's|.*/tag/||')
 [ -n "$nvm_tag" ] || die "could not resolve the latest nvm release"
 curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$nvm_tag/install.sh" | bash
@@ -631,20 +655,29 @@ nvm install --lts
 nvm alias default 'lts/*'
 nvm install-latest-npm
 
+dotfiles_attribution_spy bun cli "$HOME/.bun" || true
 curl -fsSL https://bun.sh/install | bash
 export PATH="$HOME/.bun/bin:$PATH"
 
 # git-removed-branches is a Node CLI; Bun owns the global package install.
 step="git-removed-branches"
+dotfiles_attribution_spy git-removed-branches cli \
+  "$HOME/.bun/bin/git-removed-branches" \
+  "$HOME/.bun/install/global/node_modules/git-removed-branches" || true
 bun install -g git-removed-branches
 dotfiles_state_tool git-removed-branches "$(git-removed-branches --version 2>/dev/null)" bun || true
 
 # Laravel Cloud CLI is also a Node CLI, so Bun installs it globally too.
 step="laravel cloud cli"
+dotfiles_attribution_spy laravel-cloud-cli cli \
+  "$HOME/.bun/bin/cloud" \
+  "$HOME/.bun/install/global/node_modules/@laravel/cloud-cli" || true
 bun install -g @laravel/cloud-cli
 dotfiles_state_tool laravel-cloud-cli "$(cloud --version 2>/dev/null)" bun || true
 
 # lerd also provides the composer shim used by its containers
+dotfiles_attribution_spy lerd cli \
+  "$HOME/.local/bin/lerd" "$HOME/.local/bin/lerd-tray" "$HOME/.local/share/lerd" || true
 curl -fsSL https://lerd.sh/install.sh | bash
 
 # Go and Rust come from lerd's bundled mise, the runtimes its Go and Rust
@@ -660,12 +693,14 @@ for runtime in go rust; do
   fi
 done
 
+dotfiles_attribution_spy opencode-cli cli "$HOME/.opencode" || true
 curl -fsSL https://opencode.ai/v2/install | bash
 
 # ttt: one Go binary; its installer writes ~/.local/bin/ttt on Linux and needs
 # no root. Pass the tag from the release redirect so the installer skips its
 # GitHub API lookup, which is rate limited.
 step=ttt
+dotfiles_attribution_spy ttt cli "$HOME/.local/bin/ttt" || true
 ttt_tag=$(curl -s -o /dev/null -D - --max-time 20 \
     https://github.com/eugenioenko/ttt/releases/latest 2>/dev/null |
   sed -n 's#.*/releases/tag/\([^/[:space:]]*\).*#\1#p' | head -n1)
@@ -674,8 +709,15 @@ curl -sSfL https://raw.githubusercontent.com/eugenioenko/ttt/main/install.sh | s
 # GUI editors and desktop clients: skipped on a CLI-only machine.
 if [ "$only_cli" = 0 ]; then
   # Zed editor: the official script unpacks it into ~/.local and links `zed`.
+  dotfiles_attribution_spy zed gui \
+    "$HOME/.local/zed.app" "$HOME/.local/bin/zed" \
+    "$HOME/.local/share/applications/dev.zed.Zed.desktop" || true
   curl -f https://zed.dev/install.sh | sh
 
+  gui_pkgs_before=$(mktemp) || gui_pkgs_before=
+  if [ -n "$gui_pkgs_before" ]; then
+    dotfiles_installed_packages > "$gui_pkgs_before" || true
+  fi
   arch=$(dpkg --print-architecture)
   tmpdir=$(mktemp -d)
 
@@ -710,10 +752,20 @@ if [ "$only_cli" = 0 ]; then
     fi
   fi
   rm -rf "$tmpdir"
+  if [ -n "$gui_pkgs_before" ]; then
+    dotfiles_attribution_record_gui_since "$gui_pkgs_before" || true
+    rm -f "$gui_pkgs_before"
+  fi
 fi
 
+dotfiles_attribution_spy herdr cli "$HOME/.local/bin/herdr" || true
 curl -fsSL https://herdr.dev/install.sh | sh
 if [ "$only_cli" = 0 ]; then
+  dotfiles_attribution_spy herdr-app gui \
+    "$HOME/.local/share/herdr-app" "$HOME/.local/bin/herdr-app" \
+    "$HOME/.local/bin/herdr-core" "$HOME/.local/bin/hc" \
+    "$HOME/.local/share/applications/herdr-app.desktop" \
+    "$HOME/.local/share/icons/hicolor/scalable/apps/herdr-app.svg" || true
   curl -fsSL https://releases.herdr.dev/app/install.sh | sh
 fi
 
@@ -732,6 +784,11 @@ if command -v herdr >/dev/null 2>&1; then
       say "herdr plugin $herdr_plugin already installed"
     elif herdr plugin install "$herdr_plugin" --yes; then
       say "herdr plugin $herdr_plugin installed"
+      herdr_plugin_path=$(herdr plugin list --json 2>/dev/null | jq -r --arg repo "$herdr_plugin" \
+        '.result.plugins[]? | select(.source.kind == "github" and (.source.owner + "/" + .source.repo) == $repo) | .source.managed_path // empty' 2>/dev/null | head -n 1)
+      if [ -n "$herdr_plugin_path" ]; then
+        dotfiles_state_artifact "herdr-plugin:$herdr_plugin" cli 0 "$herdr_plugin_path" || true
+      fi
     else
       say "warning: herdr plugin $herdr_plugin failed to install; continuing"
     fi
@@ -784,30 +841,43 @@ install_tracked "$repo_dir/home/herdr-automatic-rename/config.sh" \
 if [ "$only_cli" = 0 ]; then
   # WinBox: a zip from MikroTik, no package manager.
   step=WinBox
+  dotfiles_attribution_spy winbox gui \
+    "$HOME/Applications/WinBox" "$HOME/Applications/WinBox.version" \
+    "$HOME/.local/share/applications/winbox.desktop" || true
   if ! _uut_winbox_install_latest; then
     say "warning: WinBox install failed; update-user-tools will retry it"
   fi
 
   # Ventoy: a SourceForge tarball with the GUI and CLI, no package manager.
   step=Ventoy
+  dotfiles_attribution_spy ventoy gui \
+    "$HOME/Applications/Ventoy" "$HOME/.local/share/applications/ventoy.desktop" || true
   if ! _uut_ventoy_install_latest; then
     say "warning: Ventoy install failed; update-user-tools will retry it"
   fi
 
   # XStreamingDesktop: a GitHub AppImage, also owned by update-user-tools.
   step=XStreamingDesktop
+  dotfiles_attribution_spy xstreaming gui \
+    "$HOME/Applications/XStreamingDesktop" \
+    "$HOME/.local/share/applications/xstreaming.desktop" || true
   if ! _uut_xstreaming_install_latest; then
     say "warning: XStreaming install failed; update-user-tools will retry it"
   fi
 
   # RSCode: a GitHub AppImage, also owned by update-user-tools.
   step=RSCode
+  dotfiles_attribution_spy rscode gui \
+    "$HOME/Applications/RSCode" "$HOME/.local/share/applications/rscode.desktop" || true
   if ! _uut_rscode_install_latest; then
     say "warning: RSCode install failed; update-user-tools will retry it"
   fi
 
   # Obsidian: a GitHub AppImage, also owned by update-user-tools.
   step=Obsidian
+  dotfiles_attribution_spy obsidian gui \
+    "$HOME/Applications/Obsidian" \
+    "$HOME/.local/share/applications/obsidian.desktop" || true
   if ! _uut_obsidian_install_latest; then
     say "warning: Obsidian install failed; update-user-tools will retry it"
   fi
@@ -816,6 +886,9 @@ if [ "$only_cli" = 0 ]; then
   # writes its own launcher on first start; the AppArmor profile it needs on
   # Ubuntu 23.10+ is installed from the image before then.
   step="OpenBot desktop"
+  dotfiles_attribution_spy openbot-desktop gui \
+    "$HOME/Applications/OpenBot" \
+    "$HOME/.local/share/applications/openbot.desktop" || true
   sudo -v || say "warning: sudo is unavailable; the OpenBot AppArmor profile may not install"
   if ! _uut_openbot_install_latest; then
     say "warning: OpenBot install failed; update-user-tools will retry it"
@@ -830,8 +903,18 @@ fi
 # account across a re-run; update-user-tools keeps an installed server current.
 if [ "$openbot_server" = 1 ]; then
   step="OpenBot server"
+  dotfiles_attribution_spy openbot-server server \
+    /opt/OpenBot /usr/local/bin/openbot /etc/systemd/system/openbot.service || true
+  server_pkgs_before=$(mktemp) || server_pkgs_before=
+  if [ -n "$server_pkgs_before" ]; then
+    dotfiles_installed_packages > "$server_pkgs_before" || true
+  fi
   if ! _uut_openbot_server_install_latest; then
     say "warning: OpenBot server install failed; rerun install.sh --with-openbot-server"
+  fi
+  if [ -n "$server_pkgs_before" ]; then
+    dotfiles_attribution_record_server_since "$server_pkgs_before" || true
+    rm -f "$server_pkgs_before"
   fi
   if dotfiles_openbot_server_installed; then
     dotfiles_state_tool openbot-server "$(dotfiles_openbot_server_version)" || true
@@ -841,8 +924,18 @@ fi
 # PIA VPN: an official .run installer, also owned by update-user-tools.
 if [ "$only_cli" = 0 ]; then
   step="PIA VPN"
+  dotfiles_attribution_spy pia gui \
+    /opt/piavpn /usr/local/bin/piactl /usr/share/applications/piavpn.desktop || true
+  pia_pkgs_before=$(mktemp) || pia_pkgs_before=
+  if [ -n "$pia_pkgs_before" ]; then
+    dotfiles_installed_packages > "$pia_pkgs_before" || true
+  fi
   if ! _uut_pia_install_latest; then
     say "warning: PIA install failed; update-user-tools will retry it"
+  fi
+  if [ -n "$pia_pkgs_before" ]; then
+    dotfiles_attribution_record_gui_since "$pia_pkgs_before" || true
+    rm -f "$pia_pkgs_before"
   fi
 fi
 
@@ -867,8 +960,17 @@ if [ "$only_cli" = 0 ] && [ -x /opt/piavpn/bin/piactl ] &&
     # form is silently ignored.
     pia_pin=$(printf '%s\n' "$pia_ips" | sed 's#^#address=/privateinternetaccess.com/#')
     if [ "$(cat "$pia_conf" 2>/dev/null)" != "$pia_pin" ]; then
+      pia_conf_existed=1
+      if [ -e "$pia_conf" ] || [ -L "$pia_conf" ]; then
+        dotfiles_backup_file "$pia_conf" 1 || true
+      else
+        pia_conf_existed=0
+        dotfiles_backup_missing "$pia_conf" 1 || true
+      fi
       mkdir -p "${pia_conf%/*}"
       printf '%s\n' "$pia_pin" >"$pia_conf"
+      dotfiles_state_file "$pia_conf" "install.sh" file \
+        "$(dotfiles_sha256 "$pia_conf")" "${DOTFILES_BACKUP_SET:-}" "$pia_conf_existed" 1 || true
       if systemctl --user is-active --quiet lerd-dns; then
         systemctl --user restart lerd-dns ||
           say "warning: could not restart lerd-dns; the PIA zone pin applies on its next start"
@@ -898,6 +1000,14 @@ fi
 # directory. Passing --agent also keeps -y from falling back to every known
 # agent when no installed agent is detected.
 step="global skills"
+skills_attr_before=$(mktemp) || skills_attr_before=
+if [ -n "$skills_attr_before" ]; then
+  for skill_attr_dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+    if [ -d "$skill_attr_dir" ]; then
+      find "$skill_attr_dir" -mindepth 1 -maxdepth 1 -printf '%p\n' 2>/dev/null || true
+    fi
+  done | sort -u > "$skills_attr_before"
+fi
 skill_agents=(-a opencode)
 if command -v claude >/dev/null 2>&1; then
   skill_agents+=(-a claude-code)
@@ -911,10 +1021,29 @@ done < "$repo_dir/packages/skills.txt"
 # in packages/skills-remove.txt. update-dev-tools prunes them too.
 dotfiles_prune_skills "$repo_dir"
 
+if [ -n "$skills_attr_before" ]; then
+  while IFS= read -r skill_attr_path; do
+    [ -n "$skill_attr_path" ] || continue
+    if grep -qxF "$skill_attr_path" "$skills_attr_before"; then continue; fi
+    dotfiles_state_artifact "skill:$(basename "$skill_attr_path")" cli 0 "$skill_attr_path" || true
+  done < <(
+    for skill_attr_dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+      if [ -d "$skill_attr_dir" ]; then
+        find "$skill_attr_dir" -mindepth 1 -maxdepth 1 -printf '%p\n' 2>/dev/null || true
+      fi
+    done | sort -u
+  )
+  rm -f "$skills_attr_before"
+fi
+
 # Impeccable ships its own CLI: it installs the OpenCode skill and the
 # /impeccable command together. The generic skills list used to install only
 # the skill into ~/.agents, so remove that copy before the official install.
 step=Impeccable
+dotfiles_attribution_spy impeccable cli \
+  "$HOME/.agents/skills/impeccable" \
+  "$HOME/.config/opencode/skills/impeccable" \
+  "$HOME/.config/opencode/commands/impeccable.md" || true
 if [ -f "$HOME/.agents/skills/impeccable/SKILL.md" ]; then
   bunx skills remove -g -y impeccable >/dev/null 2>&1 || true
 fi
@@ -924,6 +1053,7 @@ else
   bunx impeccable@latest install -y --global --providers=opencode
 fi
 
+dotfiles_attribution_finish || say "warning: could not finish attribution snapshot"
 say "Developer and user tools installed."
 
 dotfiles_state_last_run install || true

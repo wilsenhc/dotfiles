@@ -28,18 +28,25 @@ Only the ten most recent sets are kept. A set with no entries is discarded.
 
 `dotfiles restore <timestamp>` restores files that existed before install and overwrites their current contents. Files that the installer created are reported and kept unless `--delete-created` is passed. OpenCode snapshots are always skipped because they are redacted.
 
+`install.sh` also saves pre-existing root-owned system files it overwrites under the same set in `_system/etc/...` (restore flag false so `dotfiles restore` skips them); `uninstall.sh` restores them with sudo. `uninstall.sh` writes its own pre-uninstall snapshot with restore false, and sets `DOTFILES_BACKUP_NO_PRUNE=1` so the earliest original backups stay available.
+
 ## State
 
-`~/.local/state/dotfiles/state.json` is a machine-readable inventory:
+`~/.local/state/dotfiles/state.json` is a machine-readable inventory (schema 2):
 
 - schema version and hostname
 - repository path, commit and remote
-- managed files with source, kind, SHA-256, backup set and whether they existed
+- managed files with source, kind, SHA-256, backup set, whether they existed, and original existence/backup pointers
 - tool versions and the last check time
 - backup sets and the last one written
 - last run of each update/install command
+- attribution: packages installed during the install run, GUI and OpenBot-server package subsets captured around their install steps, vendor tool/app/skill/plugin artifact paths with pre-existence, system repo/key/config file changes with backups, Docker/i386 tweak flags, and a legacy marker for upgraded schema-1 manifests
 
-`install.sh` writes the full manifest. `update-*` functions refresh the tool rows and last-run entries through `lib/dotfiles.sh`. The file is atomically replaced with `jq` and is never committed.
+`install.sh` writes the full manifest and upgrades schema-1 manifests in place. `update-*` functions refresh the tool rows and last-run entries through `lib/dotfiles.sh`. The file is atomically replaced with `jq` and is never committed.
+
+## Uninstall
+
+`uninstall.sh` uses the state manifest, installed-state checks and backup sets to remove the installer's footprint. It prompts with a full plan and supports `--dry-run`, `--yes`, `--keep-cli` (leave the exact `--only-cli` footprint, state and update timer) and `--keep-openbot-server`. It restores displaced user files and system repo/key files when the target is still installer-managed, backs up the current files first, strips marker blocks without touching surrounding edits, skips packages pre-existing or needed by other software, and stops on runtime data and credentials. Failures are collected, reported and exit non-zero while keeping state for a re-run; a successful full uninstall removes `state.json` and logs but keeps backups and the checkout. Without a state manifest it refuses to run.
 
 ## Doctor
 

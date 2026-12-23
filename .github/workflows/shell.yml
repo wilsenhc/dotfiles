@@ -10,14 +10,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Syntax
-        run: bash -n install.sh bash/*.sh bin/*.sh bin/dotfiles lib/*.sh profile/*.sh
+        run: bash -n install.sh uninstall.sh bash/*.sh bin/*.sh bin/dotfiles lib/*.sh profile/*.sh
       - name: ShellCheck
-        run: shellcheck install.sh bash/*.sh bin/*.sh bin/dotfiles lib/*.sh profile/*.sh
+        run: shellcheck install.sh uninstall.sh bash/*.sh bin/*.sh bin/dotfiles lib/*.sh profile/*.sh
       - name: Installer flags
         run: |
           ./install.sh --help >/dev/null
           ./install.sh --dry-run | grep -q 'Dry run: no changes made.'
           ./install.sh --only-cli --dry-run | grep -q 'Dry run: no changes made.'
+          ./uninstall.sh --help >/dev/null
+      - name: Uninstaller plan and apply (temp HOME)
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/home" "$tmp/state/dotfiles"
+          printf '# rc\n### START: User Specific Aliases and Functions ###\nmanaged\n### END: User Specific Aliases and Functions ###\n' > "$tmp/home/.bashrc"
+          jq -n --arg home "$tmp/home" '{
+            schema:2, host:"ci", repo:{path:"/x"}, tools:{}, backups:[], last_run:{}, opencode:{},
+            install:{only_cli:false},
+            managed_files:[{target:($home+"/.bashrc"),source:"install.sh",kind:"marker-block",sha256:"x",backup:"",existed:true,restore:true}],
+            attribution:{packages:[],gui_packages:[],server_packages:[],artifacts:{},system_files:[],tweaks:{},
+              origin:{($home+"/.bashrc"):true},origin_backup:{}}
+          }' > "$tmp/state/dotfiles/state.json"
+          out=$(HOME="$tmp/home" XDG_STATE_HOME="$tmp/state" ./uninstall.sh --dry-run)
+          printf '%s\n' "$out" | grep -q 'Strip managed blocks'
+          printf '%s\n' "$out" | grep -q 'Dry run: no changes made.'
+          test -f "$tmp/state/dotfiles/state.json"
+          HOME="$tmp/home" XDG_STATE_HOME="$tmp/state" ./uninstall.sh --yes </dev/null
+          grep -q '^# rc$' "$tmp/home/.bashrc"
+          if grep -q 'START: User Specific Aliases' "$tmp/home/.bashrc"; then exit 1; fi
+          test ! -f "$tmp/state/dotfiles/state.json"
+          test -d "$tmp/state/dotfiles/backups"
       - name: apt GUI list
         run: |
           missing=$(comm -13 \
